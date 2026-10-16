@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import {
+import type {
   User,
   Song,
   QueueItem,
@@ -12,8 +12,8 @@ import {
   SystemSettings,
   CommercialPlan,
   SupportTicket
-} from '../types';
-import { INITIAL_SONGS } from '../data/initialCatalog';
+} from '../types/index.ts';
+import { INITIAL_SONGS } from '../data/initialCatalog.ts';
 
 export interface DatabaseSchema {
   users: User[];
@@ -40,9 +40,13 @@ const DEFAULT_SETTINGS: SystemSettings = {
   backgroundStyle: 'abstract',
   scoringMode: 'auto',
   photoCaptureEnabled: true,
+  customQrUrl: '',
+  customQrImage: '',
+  showQrDuringSongs: true,
   photoCountdownSeconds: 5,
   autoDjEnabled: false,
-  intermissionSeconds: 6,
+  intermissionSeconds: 20,
+  countdownSeconds: 20,
   publicScreenWatermark: true,
   shortcuts: {
     playPause: 'Space',
@@ -136,7 +140,7 @@ class Database {
           songs: parsed.songs || INITIAL_SONGS,
           queue: parsed.queue || INITIAL_QUEUE,
           reactions: parsed.reactions || [],
-          reactionCounts: parsed.reactionCounts || { fire: 34, applause: 28, heart: 42, laugh: 12, mic: 19, star: 25, rocket: 16, total: 176 },
+          reactionCounts: parsed.reactionCounts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 },
           scores: parsed.scores || this.getDefaultScores(),
           playlists: parsed.playlists || DEFAULT_PLAYLISTS,
           settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
@@ -155,7 +159,7 @@ class Database {
       songs: INITIAL_SONGS,
       queue: INITIAL_QUEUE,
       reactions: [],
-      reactionCounts: { fire: 34, applause: 28, heart: 42, laugh: 12, mic: 19, star: 25, rocket: 16, total: 176 },
+      reactionCounts: { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 },
       scores: this.getDefaultScores(),
       playlists: DEFAULT_PLAYLISTS,
       settings: DEFAULT_SETTINGS,
@@ -323,6 +327,12 @@ class Database {
   }
 
   public addToQueue(item: QueueItem): QueueItem {
+    const existingIndex = this.data.queue.findIndex((q) => q.id === item.id);
+    if (existingIndex !== -1) {
+      this.data.queue[existingIndex] = { ...this.data.queue[existingIndex], ...item };
+      this.save();
+      return this.data.queue[existingIndex];
+    }
     this.data.queue.push(item);
     // recalculate positions
     this.data.queue.forEach((q, index) => {
@@ -364,8 +374,8 @@ class Database {
     const type = reaction.type;
     if (type in this.data.reactionCounts) {
       (this.data.reactionCounts as any)[type] = ((this.data.reactionCounts as any)[type] || 0) + 1;
-      this.data.reactionCounts.total++;
     }
+    this.data.reactionCounts.total = (this.data.reactionCounts.total || 0) + 1;
 
     // Active event count
     const activeEvent = this.data.events.find((e) => e.status === 'active');
@@ -375,6 +385,22 @@ class Database {
 
     this.save();
     return { reaction, counts: this.data.reactionCounts };
+  }
+
+  public resetReactions() {
+    this.data.reactions = [];
+    this.data.reactionCounts = {
+      fire: 0,
+      applause: 0,
+      heart: 0,
+      laugh: 0,
+      mic: 0,
+      star: 0,
+      rocket: 0,
+      total: 0
+    };
+    this.save();
+    return this.data.reactionCounts;
   }
 
   public addScore(score: ScoreRecord) {

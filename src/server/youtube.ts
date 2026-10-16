@@ -268,66 +268,74 @@ export async function searchYouTubeKaraoke(query: string): Promise<YouTubeKaraok
       const idx = html.indexOf('ytInitialData');
       if (idx !== -1) {
         const start = html.indexOf('{', idx);
-        let depth = 0;
-        let end = start;
-        for (let i = start; i < html.length; i++) {
-          if (html[i] === '{') depth++;
-          else if (html[i] === '}') {
-            depth--;
-            if (depth === 0) {
-              end = i + 1;
-              break;
+        if (start !== -1) {
+          let depth = 0;
+          let end = -1;
+          for (let i = start; i < html.length; i++) {
+            if (html[i] === '{') depth++;
+            else if (html[i] === '}') {
+              depth--;
+              if (depth === 0) {
+                end = i + 1;
+                break;
+              }
             }
           }
-        }
 
-        const jsonStr = html.substring(start, end);
-        const data = JSON.parse(jsonStr);
-        const sectionList = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+          if (end > start) {
+            try {
+              const jsonStr = html.substring(start, end);
+              const data = JSON.parse(jsonStr);
+              const sectionList = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
 
-        const results: YouTubeKaraokeVideo[] = [];
+              const results: YouTubeKaraokeVideo[] = [];
 
-        for (const section of sectionList) {
-          const items = section.itemSectionRenderer?.contents || [];
-          for (const item of items) {
-            if (item.videoRenderer) {
-              const v = item.videoRenderer;
-              const videoId = v.videoId;
-              if (!videoId) continue;
+              for (const section of sectionList) {
+                const items = section.itemSectionRenderer?.contents || [];
+                for (const item of items) {
+                  if (item.videoRenderer) {
+                    const v = item.videoRenderer;
+                    const videoId = v.videoId;
+                    if (!videoId) continue;
 
-              const rawTitle = v.title?.runs?.map((r: any) => r.text).join('') || v.title?.simpleText || 'Karaokê';
-              const channel = v.ownerText?.runs?.map((r: any) => r.text).join('') || 'Canal de Karaokê';
-              const durationFormatted = v.lengthText?.simpleText || '3:45';
-              const duration = parseDurationToSeconds(durationFormatted);
-              const thumbnail = v.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+                    const rawTitle = v.title?.runs?.map((r: any) => r.text).join('') || v.title?.simpleText || 'Karaokê';
+                    const channel = v.ownerText?.runs?.map((r: any) => r.text).join('') || 'Canal de Karaokê';
+                    const durationFormatted = v.lengthText?.simpleText || '3:45';
+                    const duration = parseDurationToSeconds(durationFormatted);
+                    const thumbnail = v.thumbnail?.thumbnails?.[v.thumbnail.thumbnails.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
-              const { title, artist } = cleanTitleAndArtist(rawTitle, channel);
+                    const { title, artist } = cleanTitleAndArtist(rawTitle, channel);
 
-              results.push({
-                id: `yt-${videoId}`,
-                youtubeId: videoId,
-                title,
-                artist,
-                channel,
-                duration,
-                durationFormatted,
-                thumbnail,
-                lyricsSnippet: `Vídeo oficial com playback e letra sincronizada (${channel})`
-              });
+                    results.push({
+                      id: `yt-${videoId}`,
+                      youtubeId: videoId,
+                      title,
+                      artist,
+                      channel,
+                      duration,
+                      durationFormatted,
+                      thumbnail,
+                      lyricsSnippet: `Vídeo oficial com playback e letra sincronizada (${channel})`
+                    });
 
-              if (results.length >= 24) break;
+                    if (results.length >= 24) break;
+                  }
+                }
+                if (results.length >= 24) break;
+              }
+
+              if (results.length > 0) {
+                return results;
+              }
+            } catch {
+              // Ignore JSON parse errors from partial YouTube responses and fallback cleanly
             }
           }
-          if (results.length >= 24) break;
-        }
-
-        if (results.length > 0) {
-          return results;
         }
       }
     }
-  } catch (err) {
-    console.warn('YouTube live search warning, using fallback catalog:', err);
+  } catch {
+    // Fallback to verified catalog cleanly if YouTube network fetch fails
   }
 
   // Filter verified tracks

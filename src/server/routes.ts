@@ -1,16 +1,59 @@
-import { Router, Request, Response } from 'express';
+import express, { Router, type Request, type Response } from 'express';
 import os from 'os';
-import { db } from './db';
-import { QueueItem, LiveReaction, ScoreRecord, KaraokeEvent, SupportTicket } from '../types';
-import { searchYouTubeKaraoke } from './youtube';
+import path from 'path';
+import { db } from './db.ts';
+import type { QueueItem, LiveReaction, ScoreRecord, KaraokeEvent, SupportTicket } from '../types/index.ts';
+import { searchYouTubeKaraoke } from './youtube.ts';
 
 export const apiRouter = Router();
 
 // Track SSE clients for real-time live reaction broadcast
 let sseClients: Response[] = [];
 
+export interface CrowdVoteItem {
+  id: string;
+  voterId: string;
+  singerName: string;
+  voterName: string;
+  score: number;
+  timestamp: number;
+}
+
+let activeCrowdVotes: CrowdVoteItem[] = [];
+let currentSongAccumulatedScore = 0;
+let serverStateVersion = 1;
+let waitingLongPollClients: { res: Response; timer: any; clientVersion: number }[] = [];
+
+export function getSystemStateSnapshot(lastType?: string, lastData?: any) {
+  const queue = db.getQueue();
+  return {
+    version: serverStateVersion,
+    timestamp: Date.now(),
+    queue,
+    crowdVotes: {
+      totalVotes: activeCrowdVotes.length,
+      averageScore: currentSongAccumulatedScore
+    },
+    reactions: db.getReactionCounts(),
+    lastEvent: lastType ? { type: lastType, data: lastData } : undefined
+  };
+}
+
+export function notifyLongPollClients(type?: string, data?: any) {
+  serverStateVersion++;
+  const payload = getSystemStateSnapshot(type, data);
+  const clients = waitingLongPollClients;
+  waitingLongPollClients = [];
+  clients.forEach(({ res, timer }) => {
+    clearTimeout(timer);
+    try {
+      res.json(payload);
+    } catch {}
+  });
+}
+
 export function broadcastSSE(type: string, data: any) {
-  const payload = `data: ${JSON.stringify({ type, data })}\n\n`;
+  const payload = `data: ${JSON.stringify({ type, data, timestamp: Date.now() })}\n\n`;
   sseClients.forEach((client) => {
     try {
       client.write(payload);
@@ -18,7 +61,49 @@ export function broadcastSSE(type: string, data: any) {
       // client may be closed
     }
   });
+  if (type !== 'PUBLIC_SCREEN_HEARTBEAT' && type !== 'PUBLIC_SCREEN_CLOSED' && type !== 'INTERMISSION_TICK') {
+    notifyLongPollClients(type, data);
+  }
 }
+
+// Instant forced state snapshot for immediate mobile verification
+apiRouter.get('/realtime/state', (_req: Request, res: Response) => {
+  res.json(getSystemStateSnapshot());
+});
+
+// High-speed long-polling endpoint for low-latency mobile updates (bypasses mobile SSE latency)
+apiRouter.get('/realtime/long-poll', (req: Request, res: Response) => {
+  const clientVersion = Number(req.query.version) || 0;
+
+  // If client is behind current server state (or initial connect version <= 0), return immediately without waiting
+  if (clientVersion < serverStateVersion) {
+    return res.json(getSystemStateSnapshot());
+  }
+
+  // Otherwise, hold connection open for up to 25s or until an event occurs
+  const timer = setTimeout(() => {
+    waitingLongPollClients = waitingLongPollClients.filter((c) => c.res !== res);
+    try {
+      res.json({
+        version: serverStateVersion,
+        timestamp: Date.now(),
+        unchanged: true,
+        queue: db.getQueue(),
+        crowdVotes: {
+          totalVotes: activeCrowdVotes.length,
+          averageScore: currentSongAccumulatedScore
+        }
+      });
+    } catch {}
+  }, 25000);
+
+  waitingLongPollClients.push({ res, timer, clientVersion });
+
+  req.on('close', () => {
+    clearTimeout(timer);
+    waitingLongPollClients = waitingLongPollClients.filter((c) => c.res !== res);
+  });
+});
 
 // SSE endpoint for live reactions and queue updates
 apiRouter.get('/realtime/stream', (req: Request, res: Response) => {
@@ -35,6 +120,45 @@ apiRouter.get('/realtime/stream', (req: Request, res: Response) => {
   req.on('close', () => {
     sseClients = sseClients.filter((c) => c !== res);
   });
+});
+
+// Broadcast endpoint for real-time cloud sync across devices (TV, mobile, operator)
+apiRouter.post('/realtime/publish', (req: Request, res: Response) => {
+  const { type, data } = req.body || {};
+  if (!type) {
+    return res.status(400).json({ error: 'type is required' });
+  }
+
+  // Authoritative server persistence for mobile actions
+  if (type === 'SONG_QUEUED' && data?.item) {
+    db.addToQueue(data.item);
+  } else if (type === 'REACTION_ADDED' && data?.reaction) {
+    db.addReaction(data.reaction);
+  } else if (type === 'CROWD_VOTE_ADDED' && data) {
+    if (typeof data.averageScore === 'number') {
+      currentSongAccumulatedScore = Math.min(200, Math.max(currentSongAccumulatedScore, data.averageScore));
+    } else if (data.vote?.score) {
+      currentSongAccumulatedScore = Math.min(200, currentSongAccumulatedScore + data.vote.score);
+    }
+  }
+
+  broadcastSSE(type, data);
+  return res.json({ success: true, timestamp: Date.now() });
+});
+
+// Periodic keep-alive ping to prevent proxy/Cloud Run timeouts
+setInterval(() => {
+  sseClients.forEach((client) => {
+    try {
+      client.write(': ping\n\n');
+    } catch {}
+  });
+}, 15000);
+
+// Direct QR code image route
+apiRouter.get('/qrcode-image', (_req: Request, res: Response) => {
+  const imgPath = path.resolve(process.cwd(), 'public', 'qrcode_facil.png');
+  res.type('image/png').sendFile(imgPath);
 });
 
 // --- AUTHENTICATION ---
@@ -231,16 +355,33 @@ apiRouter.post('/queue', (req: Request, res: Response) => {
   }
 
   const queue = db.getQueue();
+  const trimmedSinger = singerName.trim();
+  const effectiveId = req.body.id || `q-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+
+  // Deduplication check: if this song with this singer is already in the active queue, prevent double insertion!
+  const duplicate = queue.find(
+    (q) =>
+      q.id === effectiveId ||
+      (q.songId === song.id &&
+        q.singerName.toLowerCase() === trimmedSinger.toLowerCase() &&
+        q.status !== 'finished' &&
+        Date.now() - new Date(q.addedAt).getTime() < 45000)
+  );
+
+  if (duplicate) {
+    return res.status(200).json({ item: duplicate, queue });
+  }
+
   const isFirst = queue.length === 0;
 
   const newItem: QueueItem = {
-    id: `q-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+    id: effectiveId,
     songId: song.id,
     songTitle: song.title,
     artist: song.artist,
     genre: song.genre,
     duration: song.duration,
-    singerName: singerName.trim(),
+    singerName: trimmedSinger,
     pitchShift: Number(pitchShift) || 0,
     youtubeId: song.youtubeId || youtubeId,
     thumbnail: song.thumbnail || thumbnail,
@@ -253,6 +394,7 @@ apiRouter.post('/queue', (req: Request, res: Response) => {
 
   const added = db.addToQueue(newItem);
   broadcastSSE('QUEUE_UPDATED', db.getQueue());
+  broadcastSSE('SONG_QUEUED', { item: added });
   res.status(201).json({ item: added, queue: db.getQueue() });
 });
 
@@ -316,7 +458,16 @@ apiRouter.post('/reactions', (req: Request, res: Response) => {
   const result = db.addReaction(newReaction);
   broadcastSSE('REACTION_ADDED', { reaction: newReaction, counts: result.counts });
 
-  res.status(201).json(result);
+  res.status(201).json({ ...result });
+});
+
+apiRouter.delete('/reactions', (_req: Request, res: Response) => {
+  const counts = db.resetReactions();
+  currentSongAccumulatedScore = 0;
+  activeCrowdVotes = [];
+  broadcastSSE('REACTIONS_RESET', { counts });
+  broadcastSSE('CROWD_VOTES_CLEARED', { totalVotes: 0, averageScore: 0 });
+  res.json({ success: true, counts, score: 0 });
 });
 
 // --- SCORES & HISTORY ---
@@ -336,7 +487,7 @@ apiRouter.post('/scores', (req: Request, res: Response) => {
     vocalScore: Math.min(100, Math.max(0, Math.round(Number(vocalScore) || 85))),
     energyScore: Math.min(100, Math.max(0, Math.round(Number(energyScore) || 90))),
     crowdScore: Math.min(100, Math.max(0, Math.round(Number(crowdScore) || 88))),
-    totalReactions: Number(totalReactions) || 15,
+    totalReactions: Number(totalReactions) || 0,
     mode: mode || 'auto',
     photoDataUrl,
     performedAt: new Date().toISOString(),
@@ -346,6 +497,60 @@ apiRouter.post('/scores', (req: Request, res: Response) => {
   const recorded = db.addScore(newScore);
   broadcastSSE('SCORE_RECORDED', recorded);
   res.status(201).json({ score: recorded });
+});
+
+// --- CROWD VOTING (PLATEIA NO CELULAR AJUDANDO E DANDO PONTOS - ATÉ 200 PTS) ---
+apiRouter.get('/crowd-votes', (_req: Request, res: Response) => {
+  const totalVotes = activeCrowdVotes.length;
+  res.json({
+    votes: activeCrowdVotes,
+    totalVotes,
+    averageScore: currentSongAccumulatedScore
+  });
+});
+
+apiRouter.post('/crowd-votes', (req: Request, res: Response) => {
+  const { singerName, voterName, voterId, score } = req.body;
+  const rawScore = Number(score) || 10;
+  // Points to add: accumulates without decreasing, max 200
+  const pointsToAdd = Math.min(200, Math.max(1, Math.round(rawScore)));
+
+  // Accumulate without decreasing, capped at 200
+  currentSongAccumulatedScore = Math.min(200, currentSongAccumulatedScore + pointsToAdd);
+
+  const phoneVoterId = voterId ? String(voterId).trim() : `voter_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+  const displayName = voterName && String(voterName).trim() ? String(voterName).trim() : `Convidado #${activeCrowdVotes.length + 1}`;
+
+  const recordedVote: CrowdVoteItem = {
+    id: `vote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+    voterId: phoneVoterId,
+    singerName: singerName || 'Cantor Atual',
+    voterName: displayName,
+    score: pointsToAdd,
+    timestamp: Date.now()
+  };
+  activeCrowdVotes.push(recordedVote);
+
+  const totalVotes = activeCrowdVotes.length;
+
+  broadcastSSE('CROWD_VOTE_ADDED', {
+    vote: recordedVote,
+    totalVotes,
+    averageScore: currentSongAccumulatedScore
+  });
+
+  res.status(201).json({
+    vote: recordedVote,
+    totalVotes,
+    averageScore: currentSongAccumulatedScore
+  });
+});
+
+apiRouter.delete('/crowd-votes', (_req: Request, res: Response) => {
+  activeCrowdVotes = [];
+  currentSongAccumulatedScore = 0;
+  broadcastSSE('CROWD_VOTES_CLEARED', { totalVotes: 0, averageScore: 0 });
+  res.json({ success: true, totalVotes: 0, averageScore: 0 });
 });
 
 // --- PLAYLISTS ---
@@ -511,12 +716,12 @@ apiRouter.get('/admin/logs', (_req: Request, res: Response) => {
 
 // --- NETWORK & PUBLIC ACCESS INFO ---
 apiRouter.get('/network-info', (req: Request, res: Response) => {
-  let lanIp = 'localhost';
+  let lanIp = '192.168.1.100';
   try {
     const interfaces = os.networkInterfaces();
     for (const name of Object.keys(interfaces)) {
       for (const net of interfaces[name] || []) {
-        if (net.family === 'IPv4' && !net.internal) {
+        if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('169.254')) {
           lanIp = net.address;
           break;
         }
@@ -524,22 +729,51 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
     }
   } catch {}
 
+  const settings = db.getSettings();
   const forwardedHost = req.get('x-forwarded-host');
   const host = forwardedHost || req.get('host') || '';
   const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
   const currentHostUrl = host ? `${protocol}://${host}` : '';
 
-  // Verified active live Cloud Run URL for smartphones:
-  const liveAppUrl = 'https://ais-dev-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  let publicSharedUrl = (currentHostUrl || process.env.APP_URL || 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app');
+  if (publicSharedUrl.includes('ais-dev-')) {
+    publicSharedUrl = publicSharedUrl.replace('ais-dev-', 'ais-pre-');
+  }
+  const devUrl = currentHostUrl || 'https://ais-dev-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
 
-  const isLiveDomain = currentHostUrl && !currentHostUrl.includes('localhost') && !currentHostUrl.includes('127.0.0.1');
-  const recommendedUrl = isLiveDomain ? currentHostUrl : liveAppUrl;
+  // Priority: 1. Custom URL set by operator -> 2. Public Shared URL
+  let customUrl = settings.customQrUrl?.trim();
+  if (customUrl && customUrl.includes('ais-dev-')) {
+    customUrl = customUrl.replace('ais-dev-', 'ais-pre-');
+  }
+  const recommendedUrl = customUrl || publicSharedUrl;
 
   res.json({
     lanIp,
     lanUrl: `http://${lanIp}:3000`,
     currentHostUrl,
-    liveAppUrl,
+    liveAppUrl: publicSharedUrl,
+    devUrl,
+    customUrl: customUrl || '',
+    customQrImage: settings.customQrImage || '',
+    showQrDuringSongs: settings.showQrDuringSongs ?? true,
     recommendedUrl
+  });
+});
+
+apiRouter.post('/network-info/custom-url', (req: Request, res: Response) => {
+  const { url, image, showQrDuringSongs } = req.body;
+  const updates: Record<string, any> = {};
+  if (url !== undefined) updates.customQrUrl = String(url).trim();
+  if (image !== undefined) updates.customQrImage = String(image).trim();
+  if (showQrDuringSongs !== undefined) updates.showQrDuringSongs = Boolean(showQrDuringSongs);
+
+  const updatedSettings = db.updateSettings(updates);
+  broadcastSSE('SETTINGS_UPDATED', updatedSettings);
+  res.json({
+    success: true,
+    customQrUrl: updatedSettings.customQrUrl,
+    customQrImage: updatedSettings.customQrImage,
+    showQrDuringSongs: updatedSettings.showQrDuringSongs
   });
 });

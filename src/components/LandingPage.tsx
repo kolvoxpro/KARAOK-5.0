@@ -22,6 +22,7 @@ import { CommercialPlan } from '../types';
 interface LandingPageProps {
   onEnterSystem: () => void;
   onOpenLogin: () => void;
+  onOpenMobile?: () => void;
   onSelectPlan: (planId: string) => void;
   plans: CommercialPlan[];
 }
@@ -29,6 +30,7 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({
   onEnterSystem,
   onOpenLogin,
+  onOpenMobile,
   onSelectPlan,
   plans
 }) => {
@@ -86,16 +88,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </nav>
 
           {/* Zone 3: Primary Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {onOpenMobile && (
+              <button
+                onClick={onOpenMobile}
+                className="px-3 py-1.5 text-xs font-bold text-rose-300 hover:text-white bg-rose-950/60 hover:bg-rose-900 border border-rose-800 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Entrar como cantor pelo celular"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-rose-400" />
+                <span className="hidden sm:inline">Modo Celular</span>
+              </button>
+            )}
             <button
               onClick={onOpenLogin}
-              className="px-4 py-2 text-sm font-medium text-neutral-300 hover:text-white hover:bg-neutral-900 rounded-lg transition-colors"
+              className="px-3.5 py-1.5 text-sm font-medium text-neutral-300 hover:text-white hover:bg-neutral-900 rounded-lg transition-colors"
             >
               Entrar
             </button>
             <button
               onClick={onEnterSystem}
-              className="px-5 py-2 text-sm font-semibold text-neutral-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg shadow-md shadow-cyan-500/20 transition-all flex items-center gap-2"
+              className="px-4 sm:px-5 py-2 text-sm font-semibold text-neutral-950 bg-cyan-400 hover:bg-cyan-300 rounded-lg shadow-md shadow-cyan-500/20 transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>Abrir Sistema</span>
               <ArrowRight className="w-4 h-4" />
@@ -141,11 +153,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </a>
                 <button
                   onClick={onEnterSystem}
-                  className="px-6 py-3.5 text-base font-semibold text-neutral-100 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700/80 rounded-xl transition-all flex items-center gap-2"
+                  className="px-6 py-3.5 text-base font-semibold text-neutral-100 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700/80 rounded-xl transition-all flex items-center gap-2 cursor-pointer"
                 >
                   <PlayCircle className="w-5 h-5 text-fuchsia-400" />
                   <span>CONHECER O SISTEMA</span>
                 </button>
+                {onOpenMobile && (
+                  <button
+                    onClick={onOpenMobile}
+                    className="px-5 py-3.5 text-base font-bold text-rose-300 bg-rose-950/50 hover:bg-rose-900/80 border border-rose-800/80 rounded-xl transition-all flex items-center gap-2 cursor-pointer"
+                  >
+                    <Smartphone className="w-5 h-5 text-rose-400" />
+                    <span>ENTRAR PELO CELULAR</span>
+                  </button>
+                )}
                 <a
                   href="#recursos"
                   className="px-5 py-3.5 text-base font-medium text-neutral-400 hover:text-neutral-200 transition-colors"

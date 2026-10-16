@@ -30,6 +30,7 @@ export const CustomizationPanel: React.FC<CustomizationPanelProps> = ({
   const [autoDjEnabled, setAutoDjEnabled] = useState(settings.autoDjEnabled);
   const [publicScreenWatermark, setPublicScreenWatermark] = useState(settings.publicScreenWatermark);
   const [intermissionSeconds, setIntermissionSeconds] = useState(settings.intermissionSeconds);
+  const [countdownSeconds, setCountdownSeconds] = useState(settings.countdownSeconds ?? settings.intermissionSeconds ?? 20);
 
   // Shortcuts
   const [playPauseKey, setPlayPauseKey] = useState(settings.shortcuts?.playPause || 'Space');
@@ -57,7 +58,8 @@ export const CustomizationPanel: React.FC<CustomizationPanelProps> = ({
       photoCaptureEnabled,
       autoDjEnabled,
       publicScreenWatermark,
-      intermissionSeconds: Number(intermissionSeconds),
+      intermissionSeconds: Number(countdownSeconds) || Number(intermissionSeconds) || 20,
+      countdownSeconds: Number(countdownSeconds) || 20,
       shortcuts: {
         ...settings.shortcuts,
         playPause: playPauseKey,
@@ -209,17 +211,24 @@ export const CustomizationPanel: React.FC<CustomizationPanelProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="block font-semibold text-neutral-300 mb-1">
-                Tempo de Espera Entre Cantores (segundos)
+              <label className="block font-semibold text-cyan-300 mb-1">
+                Contagem Regressiva Inicial (segundos)
               </label>
               <input
                 type="number"
                 min="3"
-                max="30"
-                value={intermissionSeconds}
-                onChange={(e) => setIntermissionSeconds(Number(e.target.value))}
-                className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white focus:outline-none"
+                max="60"
+                value={countdownSeconds}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setCountdownSeconds(val);
+                  setIntermissionSeconds(val);
+                }}
+                className="w-full bg-neutral-950 border border-cyan-500/50 rounded-lg px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-cyan-400"
               />
+              <span className="text-[10px] text-neutral-400 mt-1 block">
+                Tempo de contagem antes de qualquer música iniciar (padrão: 20s).
+              </span>
             </div>
 
             <div>

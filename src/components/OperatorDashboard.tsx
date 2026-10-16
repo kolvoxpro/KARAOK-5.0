@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Mic2,
+  Music2,
   Tv,
   ListMusic,
   Search,
@@ -30,7 +31,8 @@ import {
   ExternalLink,
   Camera,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  X
 } from 'lucide-react';
 import {
   User,
@@ -55,6 +57,10 @@ import { AdminPanel } from './AdminPanel';
 import { SupportPanel } from './SupportPanel';
 import { audioEngine } from '../services/audioEngine';
 import { VideoReactionsRightRail } from './VideoReactionsRightRail';
+import { MicrophoneSetupModal } from './MicrophoneSetupModal';
+import { VocalScoreLiveMeter } from './VocalScoreLiveMeter';
+import { VocalMetrics } from '../types';
+import { cloudSync } from '../services/cloudSync';
 
 interface OperatorDashboardProps {
   currentUser: User | null;
@@ -63,6 +69,7 @@ interface OperatorDashboardProps {
   queue: QueueItem[];
   reactions: LiveReaction[];
   reactionCounts: ReactionCounts;
+  crowdAverageScore?: number;
   scores: ScoreRecord[];
   playlists: Playlist[];
   settings: SystemSettings;
@@ -105,6 +112,12 @@ interface OperatorDashboardProps {
   onVolumeChange: (vol: number) => void;
   onToggleMute: () => void;
   onSeek: (time: number) => void;
+  onPlayItem?: (item: QueueItem) => void;
+  isIntermission?: boolean;
+  intermissionCountdown?: number;
+  nextSingerItem?: QueueItem | null;
+  onSkipIntermission?: () => void;
+  isSecondMonitorOpen?: boolean;
 }
 
 export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
@@ -114,6 +127,11 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
   queue,
   reactions,
   reactionCounts,
+  crowdAverageScore = 0,
+  isIntermission = false,
+  intermissionCountdown = 20,
+  nextSingerItem = null,
+  onSkipIntermission,
   scores,
   playlists,
   settings,
@@ -147,6 +165,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
   volume,
   isMuted,
   onPlay,
+  onPlayItem,
   onPause,
   onStop,
   onNext,
@@ -154,21 +173,161 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
   onPitchChange,
   onVolumeChange,
   onToggleMute,
-  onSeek
+  onSeek,
+  isSecondMonitorOpen = false
 }) => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [micActive, setMicActive] = useState(false);
-  const [vocalEnergy, setVocalEnergy] = useState(0);
+  const [micModalOpen, setMicModalOpen] = useState(false);
+  const [dismissIntermissionModal, setDismissIntermissionModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isIntermission) {
+      setDismissIntermissionModal(false);
+    }
+  }, [isIntermission]);
+
+  // When second monitor / public screen page is open, operator video audio must NOT output to avoid audio duplication
+  const isVideoAudioSilenced = isMuted || isSecondMonitorOpen;
+
+  // Real-time mute control on Operator YouTube preview iframe
+  useEffect(() => {
+    const iframe = document.getElementById('operator-youtube-iframe') as HTMLIFrameElement | null;
+    if (!iframe?.contentWindow) return;
+    try {
+      if (isVideoAudioSilenced) {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'mute', args: '' }), '*');
+      } else {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: '' }), '*');
+      }
+    } catch {}
+  }, [isVideoAudioSilenced, isPlaying, currentQueueItem?.id]);
+
+  // Listen for YouTube video ending in Operator preview iframe to advance queue automatically
+  useEffect(() => {
+    const handleYouTubeMessage = (e: MessageEvent) => {
+      try {
+        const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        if (data?.event === 'onStateChange' && data?.info === 0) {
+          onNext();
+        }
+      } catch {}
+    };
+    window.addEventListener('message', handleYouTubeMessage);
+    return () => window.removeEventListener('message', handleYouTubeMessage);
+  }, [onNext]);
+  const [vocalMetrics, setVocalMetrics] = useState<VocalMetrics>({
+    volume: 0,
+    isSinging: false,
+    pitchHz: 0,
+    note: '--',
+    cents: 0,
+    clarity: 0,
+    vocalScore: 85,
+    energyScore: 85,
+    totalSingingSeconds: 0
+  });
+  const [crowdVotes, setCrowdVotes] = useState<{ totalVotes: number; averageScore: number }>({
+    totalVotes: 0,
+    averageScore: crowdAverageScore || 0
+  });
+  const [mobileActivityToast, setMobileActivityToast] = useState<{
+    type: 'song' | 'vote' | 'reaction';
+    text: string;
+    subtext?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setCrowdVotes((prev) => ({
+      totalVotes: prev.totalVotes,
+      averageScore: Math.max(prev.averageScore, crowdAverageScore || 0)
+    }));
+  }, [crowdAverageScore]);
+
+  useEffect(() => {
+    setMicActive(audioEngine.isMicrophoneActive());
+
+    const fetchVotes = () => {
+      fetch('/api/crowd-votes')
+        .then((r) => r.json())
+        .then((data) => {
+          if (data && typeof data.averageScore === 'number' && data.averageScore > 0) {
+            setCrowdVotes((prev) => ({
+              totalVotes: Math.max(prev.totalVotes, data.totalVotes || 0),
+              averageScore: Math.min(200, Math.max(prev.averageScore, data.averageScore))
+            }));
+          }
+        })
+        .catch(() => {});
+    };
+
+    fetchVotes();
+    const pollInterval = setInterval(fetchVotes, 1200);
+
+    const unsubCloud = cloudSync.subscribe((msg) => {
+      if (msg.type === 'CROWD_VOTE_ADDED' && msg.data) {
+        const d = msg.data;
+        setCrowdVotes((prev) => ({
+          totalVotes: Math.max(prev.totalVotes, d.totalVotes || (prev.totalVotes + 1)),
+          averageScore: Math.min(200, Math.max(prev.averageScore, d.averageScore || 0, prev.averageScore + (d.vote?.score || 0)))
+        }));
+        setMobileActivityToast({
+          type: 'vote',
+          text: `⭐ +${d.vote?.score || 10} pts recebidos!`,
+          subtext: `${d.vote?.voterName || 'Convidado'} pontuou o cantor`
+        });
+        setTimeout(() => setMobileActivityToast(null), 4000);
+      } else if (msg.type === 'SONG_QUEUED' && msg.data?.item) {
+        const item = msg.data.item;
+        setMobileActivityToast({
+          type: 'song',
+          text: `📱 Pedido móvel: ${item.songTitle}`,
+          subtext: `${item.singerName} acabou de entrar na fila!`
+        });
+        setTimeout(() => setMobileActivityToast(null), 6000);
+      } else if (msg.type === 'CROWD_VOTES_CLEARED' || msg.type === 'SONG_STARTED') {
+        setCrowdVotes({
+          totalVotes: 0,
+          averageScore: 0
+        });
+      }
+    });
+
+    let ch: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        ch = new BroadcastChannel('karaoke50_channel');
+        ch.onmessage = (e) => {
+          if (e.data?.type === 'CROWD_VOTE_ADDED') {
+            setCrowdVotes((prev) => ({
+              totalVotes: Math.max(prev.totalVotes, e.data.data.totalVotes || 0),
+              averageScore: Math.min(200, Math.max(prev.averageScore, e.data.data.averageScore || 0))
+            }));
+          } else if (e.data?.type === 'CROWD_VOTES_CLEARED' || e.data?.type === 'SONG_STARTED') {
+            setCrowdVotes({
+              totalVotes: 0,
+              averageScore: 0
+            });
+          }
+        };
+      } catch {}
+    }
+
+    return () => {
+      clearInterval(pollInterval);
+      unsubCloud();
+      if (ch) ch.close();
+    };
+  }, []);
 
   // Microfone analyzer toggle for vocal scoring
   const toggleMicrophone = async () => {
     if (micActive) {
       audioEngine.stopMicrophone();
       setMicActive(false);
-      setVocalEnergy(0);
     } else {
-      const ok = await audioEngine.startMicrophone((energy, stability) => {
-        setVocalEnergy(energy);
+      const ok = await audioEngine.startMicrophone(undefined, (m) => {
+        setVocalMetrics(m);
       });
       setMicActive(ok);
     }
@@ -259,19 +418,36 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
               <span>{isOnline ? 'ONLINE' : 'OFFLINE LOCAL'}</span>
             </div>
 
+            {/* Contagem Ativa no Cabeçalho do Painel */}
+            {isIntermission && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/90 border border-cyan-400 text-cyan-300 text-xs font-mono font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)] animate-pulse">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+                <span>CONTAGEM: {intermissionCountdown}s</span>
+                {onSkipIntermission && (
+                  <button
+                    onClick={onSkipIntermission}
+                    className="ml-1 px-2 py-0.5 rounded bg-amber-400 hover:bg-amber-300 text-neutral-950 font-sans font-black text-[10px] uppercase cursor-pointer"
+                    title="Pular contagem e iniciar agora"
+                  >
+                    Tocar
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Mic scoring active indicator */}
             <button
-              onClick={toggleMicrophone}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              onClick={() => setMicModalOpen(true)}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                 micActive
-                  ? 'bg-fuchsia-950/80 border-fuchsia-600 text-fuchsia-300'
+                  ? 'bg-cyan-950/80 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
                   : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
               }`}
-              title="Ativar captação de microfone para análise de pontuação"
+              title="Configurar entrada do microfone da mesa Bluetooth"
             >
-              <Mic2 className={`w-3.5 h-3.5 ${micActive ? 'text-fuchsia-400 animate-pulse' : ''}`} />
-              <span className="hidden md:inline">Mic Score:</span>
-              <span>{micActive ? `${vocalEnergy}%` : 'Off'}</span>
+              <Mic2 className={`w-3.5 h-3.5 ${micActive ? 'text-cyan-400 animate-pulse' : ''}`} />
+              <span className="hidden md:inline">Mesa Mic:</span>
+              <span>{micActive ? `${vocalMetrics.volume}% VU` : 'Configurar'}</span>
             </button>
 
             {/* Open TV Screen Button */}
@@ -286,10 +462,11 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
             {/* QR Code Quick Button */}
             <button
               onClick={onOpenQrCode}
-              className="p-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 transition-colors"
-              title="Gerar QR Code para Convidados"
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:from-fuchsia-500 hover:to-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/20 transition-all cursor-pointer"
+              title="Configurar e Gerar QR Code para Convidados"
             >
-              <QrCode className="w-4 h-4 text-cyan-400" />
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR Code Celular</span>
             </button>
 
             {/* Logout */}
@@ -422,6 +599,48 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
 
         {/* Content Viewport */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
+          {/* Banner de Contagem Regressiva Ativa no Painel */}
+          {isIntermission && dismissIntermissionModal && (
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-cyan-950/90 via-neutral-950 to-amber-950/90 border-2 border-cyan-400 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xl animate-pulse">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-400 text-neutral-950 font-black font-mono text-2xl flex items-center justify-center shrink-0 shadow-md shadow-cyan-400/40">
+                  {intermissionCountdown}
+                </div>
+                <div>
+                  <div className="text-xs font-black uppercase text-amber-300 tracking-wider flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                    <span>CONTAGEM REGRESSIVA ATIVA NO PAINEL</span>
+                  </div>
+                  <div className="text-sm font-bold text-white">
+                    {nextSingerItem ? `${nextSingerItem.singerName} · ${nextSingerItem.songTitle}` : 'Próxima música da fila'}
+                  </div>
+                  <div className="text-[11px] text-cyan-300 font-mono">
+                    Iniciando automaticamente em {intermissionCountdown}s
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                {onSkipIntermission && (
+                  <button
+                    onClick={onSkipIntermission}
+                    className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md cursor-pointer"
+                    title="Pular contagem e iniciar agora"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Tocar Agora</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setDismissIntermissionModal(false)}
+                  className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold border border-neutral-700 cursor-pointer"
+                >
+                  Expandir Modal
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
               {/* Top Dashboard Metrics Grid (Section 4) */}
@@ -441,7 +660,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                 </div>
 
                 <div className="p-4 rounded-xl bg-neutral-900/60 border border-neutral-800">
-                  <div className="text-xs text-neutral-400 mb-1">Reações Recebidas</div>
+                  <div className="text-xs text-neutral-400 mb-1">Reações Recebidas (Sem Limites)</div>
                   <div className="text-2xl font-bold font-mono text-rose-400 tabular-nums flex items-center gap-1">
                     <Flame className="w-5 h-5 fill-rose-500" />
                     <span>+{reactionCounts.total}</span>
@@ -449,9 +668,25 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                 </div>
 
                 <div className="p-4 rounded-xl bg-neutral-900/60 border border-neutral-800">
-                  <div className="text-xs text-neutral-400 mb-1">Média de Pontuação</div>
-                  <div className="text-2xl font-bold font-mono text-amber-300 tabular-nums">
-                    93 pts
+                  <div className="text-xs text-neutral-400 mb-1">Média de Pontuação (Máx 200)</div>
+                  <div className="text-2xl font-bold font-mono text-amber-300 tabular-nums flex items-center gap-2">
+                    {(() => {
+                      const displayScore = Math.min(200, Math.max(crowdAverageScore || 0, crowdVotes.averageScore || 0));
+                      return (
+                        <>
+                          <span>{displayScore > 0 ? `${displayScore} / 200 pts` : '0 / 200 pts'}</span>
+                          {displayScore >= 200 ? (
+                            <span className="text-[10px] bg-gradient-to-r from-amber-400 to-yellow-300 text-neutral-950 font-black px-2 py-0.5 rounded-full animate-bounce shadow-sm">
+                              200 MAX!
+                            </span>
+                          ) : displayScore >= 100 ? (
+                            <span className="text-[10px] bg-amber-400 text-neutral-950 font-black px-2 py-0.5 rounded-full animate-pulse shadow-sm">
+                              SUPER CANTOR!
+                            </span>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -499,15 +734,26 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                   {/* Now Playing Header */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <div className="text-xs uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-emerald-400 animate-ping' : 'bg-neutral-600'}`} />
-                        <span>AGORA CANTANDO</span>
-                      </div>
+                      {isIntermission ? (
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/90 border border-cyan-400 text-cyan-300 font-black text-xs uppercase tracking-wider shadow-lg animate-pulse mb-1">
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+                          <span>CONTAGEM REGRESSIVA NO PAINEL: {intermissionCountdown}s</span>
+                        </div>
+                      ) : (
+                        <div className="text-xs uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-2">
+                          <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-emerald-400 animate-ping' : 'bg-neutral-600'}`} />
+                          <span>AGORA CANTANDO</span>
+                        </div>
+                      )}
                       <h2 className="text-2xl sm:text-3xl font-extrabold text-white font-display mt-1">
-                        {currentQueueItem?.songTitle || 'Nenhuma música tocando'}
+                        {isIntermission
+                          ? (nextSingerItem?.songTitle || currentQueueItem?.songTitle || 'Próxima Música')
+                          : (currentQueueItem?.songTitle || 'Nenhuma música tocando')}
                       </h2>
                       <div className="text-sm text-neutral-400 mt-0.5">
-                        {currentQueueItem?.artist || 'Fila aguardando próximo cantor'} · <span className="text-neutral-500">{currentQueueItem?.genre || '—'}</span>
+                        {isIntermission
+                          ? `Próximo Cantor: ${nextSingerItem?.singerName || currentQueueItem?.singerName || '—'}`
+                          : (currentQueueItem?.artist || 'Fila aguardando próximo cantor')} · <span className="text-neutral-500">{currentQueueItem?.genre || '—'}</span>
                       </div>
                     </div>
 
@@ -523,11 +769,21 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                   {currentQueueItem?.youtubeId && (
                     <div className="relative rounded-xl overflow-hidden aspect-video bg-black border border-neutral-800 shadow-inner group">
                       <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${currentQueueItem.youtubeId}?autoplay=${isPlaying ? 1 : 0}&enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&fs=0`}
+                        id="operator-youtube-iframe"
+                        key={`operator-yt-${currentQueueItem.id}-${currentQueueItem.youtubeId}`}
+                        src={`https://www.youtube-nocookie.com/embed/${currentQueueItem.youtubeId}?autoplay=${isPlaying ? 1 : 0}&mute=${isVideoAudioSilenced ? 1 : 0}&enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&fs=0`}
                         title={currentQueueItem.songTitle}
                         className="w-full h-full border-0 pointer-events-none"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        sandbox="allow-scripts allow-same-origin allow-presentation"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        sandbox="allow-scripts allow-same-origin allow-presentation allow-forms allow-popups"
+                        onLoad={() => {
+                          const iframe = document.getElementById('operator-youtube-iframe') as HTMLIFrameElement | null;
+                          if (iframe?.contentWindow && isVideoAudioSilenced) {
+                            setTimeout(() => {
+                              iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'mute', args: '' }), '*');
+                            }, 150);
+                          }
+                        }}
                       />
                       {/* Integrated Click-to-Play Overlay (Never opens YouTube tabs) */}
                       <div
@@ -541,13 +797,48 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                           </div>
                         )}
                       </div>
-                      <div className="absolute top-3 right-3 bg-black/85 backdrop-blur-md px-3 py-1 rounded-xl border border-neutral-700/80 flex items-center gap-2 pointer-events-none">
+                      <div className="absolute top-3 right-3 bg-black/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-neutral-700/80 flex items-center gap-2 pointer-events-none shadow-lg z-30">
                         <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                        <span className="text-[11px] font-bold text-white tracking-wider">VÍDEO INTEGRADO AO SISTEMA</span>
+                        {isSecondMonitorOpen ? (
+                          <span className="text-[11px] font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
+                            <VolumeX className="w-3.5 h-3.5 text-amber-400" />
+                            <span>ÁUDIO NO MONITOR 2 (MUDO NO OPERADOR)</span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-white tracking-wider">VÍDEO INTEGRADO AO SISTEMA</span>
+                        )}
                       </div>
 
-                      {/* Emojis selecionados da plateia subindo na lateral direita do vídeo */}
-                      <VideoReactionsRightRail reactions={reactions} />
+                      {/* Live Countdown Overlay on Operator Video Preview in Cockpit */}
+                      {isIntermission && (
+                        <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-4 text-center animate-fade-in pointer-events-auto">
+                          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-400 text-neutral-950 font-black font-mono text-4xl sm:text-5xl flex items-center justify-center shadow-[0_0_35px_rgba(6,182,212,0.9)] animate-pulse mb-3">
+                            {intermissionCountdown}
+                          </div>
+                          <div className="text-xs uppercase font-black text-amber-300 tracking-wider flex items-center gap-1.5 mb-1">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                            <span>CONTAGEM REGRESSIVA NO PAINEL</span>
+                          </div>
+                          <div className="text-base sm:text-lg font-black text-white truncate max-w-sm">
+                            {nextSingerItem?.singerName || currentQueueItem?.singerName || 'Próximo Cantor'}
+                          </div>
+                          <div className="text-xs text-neutral-300 truncate max-w-sm mb-3">
+                            {nextSingerItem?.songTitle || currentQueueItem?.songTitle || 'Próxima Música'}
+                          </div>
+                          {onSkipIntermission && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSkipIntermission();
+                              }}
+                              className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-neutral-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 cursor-pointer transition-all active:scale-95"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>Tocar Agora</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -574,6 +865,15 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {/* Monitor de Microfone da Mesa Bluetooth & Votação da Plateia */}
+                  <VocalScoreLiveMeter
+                    metrics={vocalMetrics}
+                    isMicActive={micActive}
+                    crowdAverage={crowdAverageScore || crowdVotes.averageScore}
+                    totalCrowdVotes={crowdVotes.totalVotes}
+                    onOpenMicConfig={() => setMicModalOpen(true)}
+                  />
 
                   {/* Progress scrubber */}
                   <div className="space-y-2">
@@ -620,6 +920,13 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                         </button>
                       )}
 
+                      {isIntermission && (
+                        <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-950/90 border border-cyan-400 text-cyan-300 font-mono font-bold text-xs shadow-md animate-pulse">
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
+                          <span>Contagem: {intermissionCountdown}s</span>
+                        </div>
+                      )}
+
                       <button
                         onClick={onStop}
                         className="p-2.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 text-neutral-300"
@@ -644,17 +951,23 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                         className="text-neutral-400 hover:text-white"
                         title={isMuted ? 'Desmutar' : 'Mutar'}
                       >
-                        {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
+                        {isMuted || isSecondMonitorOpen ? <VolumeX className="w-4 h-4 text-amber-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
                       </button>
                       <input
                         type="range"
                         min="0"
                         max="1"
                         step="0.01"
-                        value={isMuted ? 0 : volume}
+                        value={isMuted || isSecondMonitorOpen ? 0 : volume}
                         onChange={(e) => onVolumeChange(Number(e.target.value))}
                         className="w-24 accent-cyan-400"
                       />
+                      {isSecondMonitorOpen && (
+                        <span className="text-[10px] text-amber-400 font-semibold flex items-center gap-1 bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded-lg whitespace-nowrap">
+                          <VolumeX className="w-3 h-3 text-amber-400" />
+                          <span>Som na TV</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Score and Photo quick triggers */}
@@ -698,19 +1011,36 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                     <div className="space-y-2 mt-3 max-h-56 overflow-y-auto pr-1">
                       {nextUp.slice(0, 4).map((item, idx) => (
                         <div
-                          key={item.id}
-                          className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800/80 text-xs flex items-center justify-between"
+                          key={`${item.id}-${idx}`}
+                          className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800/80 text-xs flex items-center justify-between gap-2"
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-cyan-400 font-bold">#{item.position}</span>
-                            <div>
-                              <div className="font-bold text-white truncate max-w-[120px]">{item.singerName}</div>
-                              <div className="text-[11px] text-neutral-400 truncate max-w-[120px]">{item.songTitle}</div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-cyan-400 font-bold shrink-0">#{item.position}</span>
+                            <div className="min-w-0">
+                              <div className="font-bold text-white truncate max-w-[110px]">{item.singerName}</div>
+                              <div className="text-[11px] text-neutral-400 truncate max-w-[110px]">{item.songTitle}</div>
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono text-neutral-500">
-                            ~{item.estimatedWaitMinutes}m
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] font-mono text-neutral-500">
+                              ~{item.estimatedWaitMinutes}m
+                            </span>
+                            <button
+                              onClick={() => {
+                                if (onPlayItem) {
+                                  onPlayItem(item);
+                                } else {
+                                  onUpdateQueueItem(item.id, { status: 'playing' });
+                                  onPlay();
+                                }
+                              }}
+                              className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Chamar este cantor agora para o palco"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Chamar</span>
+                            </button>
+                          </div>
                         </div>
                       ))}
 
@@ -745,9 +1075,9 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                   <span>Sugestões Inteligentes de Repertório</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {smartSuggestions.map((song) => (
+                  {smartSuggestions.map((song, idx) => (
                     <div
-                      key={song.id}
+                      key={`${song.id}-${idx}`}
                       className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="truncate">
@@ -772,8 +1102,12 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
               queue={queue}
               songs={songs}
               onPlayItem={(item) => {
-                onUpdateQueueItem(item.id, { status: 'playing' });
-                onPlay();
+                if (onPlayItem) {
+                  onPlayItem(item);
+                } else {
+                  onUpdateQueueItem(item.id, { status: 'playing' });
+                  onPlay();
+                }
               }}
               onRemoveItem={onRemoveFromQueue}
               onMoveUp={(idx) => {
@@ -863,6 +1197,124 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
           )}
         </main>
       </div>
+
+      {/* Emojis da plateia flutuando ao vivo para o Operador */}
+      <VideoReactionsRightRail reactions={reactions} />
+
+      {/* Modal de Configuração do Microfone e Mesa de Som Bluetooth */}
+      <MicrophoneSetupModal
+        isOpen={micModalOpen}
+        onClose={() => setMicModalOpen(false)}
+        onMicStateChange={(active) => setMicActive(active)}
+      />
+
+      {/* TEMPORIZADOR GRANDE NA TELA: PARA A PRÓXIMA MÚSICA DA FILA */}
+      {isIntermission && !dismissIntermissionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md animate-fade-in">
+          <div className="relative text-center p-8 sm:p-12 rounded-3xl bg-neutral-950 border-4 border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.7)] max-w-2xl w-full">
+            <button
+              onClick={() => setDismissIntermissionModal(true)}
+              className="absolute top-5 right-5 text-neutral-400 hover:text-white p-2 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 transition-colors cursor-pointer"
+              aria-label="Fechar Modal"
+              title="Fechar Janela e Acompanhar no Painel"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-950/90 border border-cyan-500/80 text-cyan-300 text-xs sm:text-sm font-black uppercase tracking-wider mb-4 shadow-lg">
+              <Sparkles className="w-4 h-4 text-cyan-400 animate-pulse" />
+              <span>TEMPORIZADOR AUTOMÁTICO DE TRANSIÇÃO</span>
+              <Sparkles className="w-4 h-4 text-cyan-400 animate-pulse" />
+            </div>
+
+            <h2 className="text-2xl sm:text-4xl font-black font-display text-white tracking-tight">
+              PRÓXIMA MÚSICA DA FILA EM:
+            </h2>
+
+            {/* Giant Circular Countdown Timer (20 Segundos) */}
+            <div className="relative inline-flex items-center justify-center my-6">
+              <div className={`w-52 h-52 sm:w-64 sm:h-64 rounded-full border-4 ${intermissionCountdown <= 5 ? 'border-amber-400/40 animate-ping' : 'border-cyan-400/30 animate-pulse'} absolute pointer-events-none`} />
+              <div className={`w-52 h-52 sm:w-64 sm:h-64 rounded-full bg-neutral-900 border-4 ${intermissionCountdown <= 5 ? 'border-amber-400 shadow-[0_0_80px_rgba(251,191,36,0.8)]' : 'border-cyan-400 shadow-[0_0_80px_rgba(6,182,212,0.8)]'} flex flex-col items-center justify-center relative`}>
+                {/* SVG Progress Ring */}
+                <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-2" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="44" className="stroke-neutral-800" strokeWidth="5" fill="transparent" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    className={`${intermissionCountdown <= 5 ? 'stroke-amber-400' : 'stroke-cyan-400'} transition-all duration-1000 ease-linear`}
+                    strokeWidth="5"
+                    strokeDasharray={276.46}
+                    strokeDashoffset={276.46 * (1 - Math.max(0, intermissionCountdown) / (Number(settings?.countdownSeconds ?? settings?.intermissionSeconds ?? 20) || 20))}
+                    strokeLinecap="round"
+                    fill="transparent"
+                  />
+                </svg>
+                <span className={`text-8xl sm:text-9xl font-black font-mono ${intermissionCountdown <= 5 ? 'text-amber-300' : 'text-cyan-300'} tracking-tighter tabular-nums drop-shadow-lg leading-none`}>
+                  {intermissionCountdown}
+                </span>
+                <span className="text-xs font-black text-amber-400 uppercase tracking-widest mt-2 font-mono">
+                  SEGUNDOS
+                </span>
+              </div>
+            </div>
+
+            {nextSingerItem ? (
+              <div className="p-5 sm:p-6 bg-neutral-900/90 border-2 border-cyan-500/50 rounded-2xl text-left space-y-1.5 mb-6 shadow-inner">
+                <div className="text-[11px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1.5">
+                  <Mic2 className="w-4 h-4 text-rose-400 animate-bounce" />
+                  <span>A Seguir no Palco</span>
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-300 to-cyan-300 font-display truncate">
+                  {nextSingerItem.singerName}
+                </div>
+                <div className="text-base font-bold text-neutral-200 truncate">
+                  Música: <span className="text-fuchsia-400">{nextSingerItem.songTitle}</span>{' '}
+                  <span className="text-neutral-400 text-sm font-normal">({nextSingerItem.artist})</span>
+                </div>
+                {nextSingerItem.pitchShift !== 0 && (
+                  <div className="inline-block text-xs font-mono font-bold text-cyan-300 bg-cyan-950/80 px-2.5 py-0.5 rounded-full border border-cyan-800">
+                    Tom: {nextSingerItem.pitchShift > 0 ? `+${nextSingerItem.pitchShift}` : nextSingerItem.pitchShift} semitons
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={onSkipIntermission}
+                className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-neutral-950 font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-xl shadow-cyan-500/30 transition-all active:scale-95 cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>Começar Agora (Pular {intermissionCountdown}s)</span>
+              </button>
+            </div>
+
+            <p className="text-xs text-neutral-400 mt-4 italic">
+              Após terminar a contagem de {Number(settings?.countdownSeconds ?? settings?.intermissionSeconds ?? 20) || 20} segundos, a próxima música da fila iniciará automaticamente.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile activity toast notification */}
+      {mobileActivityToast && (
+        <div className="fixed bottom-6 left-6 z-50 animate-bounce bg-neutral-950/95 border-2 border-cyan-400 text-white px-4 py-3 rounded-2xl shadow-2xl shadow-cyan-500/30 flex items-center gap-3 max-w-sm backdrop-blur-md">
+          <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-700 flex items-center justify-center text-cyan-400 shrink-0">
+            {mobileActivityToast.type === 'song' ? <Music2 className="w-5 h-5 text-cyan-400" /> : <Sparkles className="w-5 h-5 text-amber-400" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-black text-cyan-300 uppercase tracking-wide truncate">
+              {mobileActivityToast.text}
+            </div>
+            {mobileActivityToast.subtext && (
+              <div className="text-[11px] text-neutral-300 truncate">
+                {mobileActivityToast.subtext}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

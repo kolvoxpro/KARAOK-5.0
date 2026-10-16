@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from './services/api';
 import { audioEngine } from './services/audioEngine';
+import { cloudSync } from './services/cloudSync';
 import {
   User,
   Song,
@@ -36,7 +37,23 @@ try {
 
 export default function App() {
   // Navigation / View state
-  const [currentView, setCurrentView] = useState<'landing' | 'operator' | 'public' | 'mobile'>('landing');
+  const [currentView, setCurrentView] = useState<'landing' | 'operator' | 'public' | 'mobile'>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const isMobile = (
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+      window.innerWidth <= 768
+    );
+    if (mode === 'mobile' || mode === 'convidado' || mode === 'guest') return 'mobile';
+    if (mode === 'public' || mode === 'publico' || mode === 'plateia') {
+      const wantsTv = params.get('tv') === '1' || params.get('screen') === '1';
+      return (isMobile && !wantsTv) ? 'mobile' : 'public';
+    }
+    if (mode === 'operator' || mode === 'admin') return 'operator';
+    if (isMobile) return 'mobile';
+    return 'landing';
+  });
 
   // Modals state
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -73,7 +90,8 @@ export default function App() {
     photoCaptureEnabled: true,
     photoCountdownSeconds: 5,
     autoDjEnabled: false, // Explicitly disabled: only songs placed by audience/operator are queued
-    intermissionSeconds: 5,
+    intermissionSeconds: 20,
+    countdownSeconds: 20,
     publicScreenWatermark: true,
     shortcuts: {
       playPause: 'Space',
@@ -90,6 +108,7 @@ export default function App() {
   const [logs, setLogs] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [crowdAverageScore, setCrowdAverageScore] = useState<number>(0);
 
   // Player & Performance State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -99,7 +118,7 @@ export default function App() {
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
   const [isIntermission, setIsIntermission] = useState(false);
-  const [intermissionCountdown, setIntermissionCountdown] = useState(5);
+  const [intermissionCountdown, setIntermissionCountdown] = useState(20);
   const [showingScore, setShowingScore] = useState(false);
   const [lastScoreData, setLastScoreData] = useState<{
     singerName: string;
@@ -112,16 +131,92 @@ export default function App() {
   } | null>(null);
 
   const playbackTimerRef = useRef<any>(null);
+  const countdownTimerRef = useRef<any>(null);
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
   const isTransitioningRef = useRef<boolean>(false);
+  const lastActiveQueueItemIdRef = useRef<string | null>(null);
+  const hasEverStartedRef = useRef<string | null>(null);
+  const broadcastPlaybackStateRef = useRef<() => void>(() => {});
+  const publicWindowRef = useRef<Window | null>(null);
+
+  // Command handlers refs for cross-window / monitor guide synchronization
+  const skipIntermissionRef = useRef<() => void>(() => {});
+  const startCountdownRef = useRef<(item?: QueueItem | null) => void>(() => {});
+  const playRef = useRef<() => void>(() => {});
+  const pauseRef = useRef<() => void>(() => {});
+  const stopRef = useRef<() => void>(() => {});
+  const nextRef = useRef<() => void>(() => {});
+  const previousRef = useRef<() => void>(() => {});
+  const pitchChangeRef = useRef<(p: number) => void>(() => {});
+  const seekRef = useRef<(t: number) => void>(() => {});
+  const volumeChangeRef = useRef<(v: number) => void>(() => {});
+  const playItemRef = useRef<(item: QueueItem) => void>(() => {});
+  const reactionRef = useRef<(type: string, senderName?: string) => void>(() => {});
+
+  const [isSecondMonitorOpen, setIsSecondMonitorOpen] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('karaoke50_public_screen_active');
+      return !!(raw && Date.now() - Number(raw) < 4000);
+    } catch {
+      return false;
+    }
+  });
 
   // 1. Detect query params on mount (e.g. ?mode=public or ?mode=mobile)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const mode = params.get('mode');
-    if (mode === 'public') {
-      setCurrentView('public');
-    } else if (mode === 'mobile') {
+    const isMobile = typeof window !== 'undefined' && (
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+      window.innerWidth <= 768
+    );
+
+    if (mode === 'mobile' || mode === 'convidado' || mode === 'guest') {
+      setCurrentView('mobile');
+    } else if (mode === 'public' || mode === 'publico' || mode === 'plateia') {
+      const wantsTv = params.get('tv') === '1' || params.get('screen') === '1';
+      if (isMobile && !wantsTv) {
+        setCurrentView('mobile');
+      } else {
+        setCurrentView('public');
+        setIsIntermission(true);
+        setIntermissionCountdown(20);
+        setIsPlaying(false);
+        setPlaybackTime(0);
+
+        try {
+          const cached = localStorage.getItem('karaoke50_playback_sync');
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Date.now() - (parsed.timestamp || 0) < 300000) {
+              if (typeof parsed.isIntermission === 'boolean') setIsIntermission(parsed.isIntermission);
+              if (typeof parsed.intermissionCountdown === 'number' && parsed.intermissionCountdown > 0) {
+                setIntermissionCountdown(parsed.intermissionCountdown);
+              }
+              if (typeof parsed.showingScore === 'boolean') setShowingScore(parsed.showingScore);
+              if (Array.isArray(parsed.queue)) setQueue(parsed.queue);
+              if (parsed.isPlaying && parsed.currentTime > 5 && !parsed.isIntermission) {
+                setIsPlaying(true);
+                setPlaybackTime(parsed.currentTime);
+                setIsIntermission(false);
+              }
+            }
+          }
+        } catch {}
+
+        if (syncChannel) {
+          try {
+            syncChannel.postMessage({ type: 'REQUEST_PLAYBACK_STATE' });
+          } catch {}
+        }
+        cloudSync.publish('REQUEST_PLAYBACK_STATE', {});
+      }
+    } else if (mode === 'guide' || mode === 'guia' || window.location.pathname === '/guia') {
+      setCurrentView('operator');
+      setDualMonitorGuideOpen(true);
+    } else if (mode === 'operator' || mode === 'admin') {
+      setCurrentView('operator');
+    } else if (isMobile) {
       setCurrentView('mobile');
     }
 
@@ -173,7 +268,17 @@ export default function App() {
         if (userRes) setCurrentUser(userRes);
         if (eventRes) setEvent(eventRes);
         if (songsRes && songsRes.length > 0) setSongs(songsRes);
-        if (queueRes) setQueue(queueRes);
+        if (queueRes) {
+          setQueue(queueRes);
+          // If loaded in public mode (?mode=public), ensure 20s countdown runs before music starts
+          const isPublicMode = new URLSearchParams(window.location.search).get('mode') === 'public';
+          if (isPublicMode && queueRes.length > 0) {
+            const active = queueRes.find((q: QueueItem) => q.status === 'playing') || queueRes.find((q: QueueItem) => q.status === 'waiting') || queueRes[0];
+            if (active && countdownTimerRef.current === null && !isPlaying && playbackTime <= 2) {
+              startSongWithCountdown(active, queueRes);
+            }
+          }
+        }
         if (reactionsRes) {
           setReactions(reactionsRes.recent);
           setReactionCounts(reactionsRes.counts);
@@ -202,10 +307,156 @@ export default function App() {
         const { type, data } = e.data || {};
         if (type === 'REACTION_ADDED') {
           handleIncomingReaction(data.reaction, data.counts);
+        } else if (type === 'CROWD_VOTE_ADDED') {
+          if (data?.averageScore !== undefined) {
+            setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, data.averageScore, prev + (data.vote?.score || 0))));
+          }
+        } else if (type === 'CROWD_VOTES_CLEARED') {
+          setCrowdAverageScore(0);
+        } else if (type === 'SONG_STARTED') {
+          // Automatic playback started for next song! Simultaneous execution on Monitor 2
+          setCrowdAverageScore(0);
+          setIsIntermission(false);
+          setShowingScore(false);
+          setIsPlaying(true);
+          setPlaybackTime(0);
+          if (data?.queue && Array.isArray(data.queue)) {
+            setQueue(data.queue);
+          } else if (data?.songId) {
+            setQueue((prev) =>
+              prev.map((q) =>
+                q.id === data.songId
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'finished' }
+                  : q
+              )
+            );
+          }
+        } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
+          if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
+          if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
+          if (typeof data.duration === 'number') setDuration(data.duration);
+          if (typeof data.pitchShift === 'number') {
+            setPitchShift(data.pitchShift);
+            audioEngine.setPitchShift(data.pitchShift);
+          }
+          if (typeof data.volume === 'number') {
+            setVolume(data.volume);
+            audioEngine.setVolume(data.volume);
+          }
+          if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
+          if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+          if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+          if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
+          if (data.lastScoreData) setLastScoreData(data.lastScoreData);
+          if (Array.isArray(data.queue)) {
+            setQueue(data.queue);
+          } else if (data.currentSongId) {
+            setQueue((prev) =>
+              prev.map((q) =>
+                q.id === data.currentSongId
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'waiting' }
+                  : q
+              )
+            );
+          }
+          if (typeof data.crowdAverageScore === 'number') setCrowdAverageScore(data.crowdAverageScore);
+          if (data.reactionCounts) setReactionCounts(data.reactionCounts);
+        } else if (type === 'REQUEST_PLAYBACK_STATE') {
+          broadcastPlaybackStateRef.current?.();
+        } else if (type === 'INTERMISSION_STARTED') {
+          setIsIntermission(true);
+          setIsPlaying(false);
+          if (typeof data?.countdown === 'number') setIntermissionCountdown(data.countdown);
+          if (data?.lastScoreData) {
+            setLastScoreData(data.lastScoreData);
+            setShowingScore(true);
+          }
+          if (data?.currentSongId) {
+            setQueue((prev) =>
+              prev.map((q) =>
+                q.id === data.currentSongId
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'waiting' }
+                  : q
+              )
+            );
+          }
+        } else if (type === 'INTERMISSION_TICK') {
+          setIsIntermission(true);
+          if (typeof data?.countdown === 'number') setIntermissionCountdown(data.countdown);
+          if (data?.currentSongId) {
+            setQueue((prev) =>
+              prev.map((q) =>
+                q.id === data.currentSongId
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'waiting' }
+                  : q
+              )
+            );
+          }
+        } else if (type === 'INTERMISSION_ENDED') {
+          setIsIntermission(false);
+        } else if (type === 'PITCH_CHANGED' && typeof data?.pitchShift === 'number') {
+          setPitchShift(data.pitchShift);
+          audioEngine.setPitchShift(data.pitchShift);
+        } else if (type === 'REACTIONS_RESET') {
+          setReactionCounts(data.counts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
+          setReactions([]);
         } else if (type === 'QUEUE_UPDATED') {
           setQueue(data);
+        } else if (type === 'SONG_QUEUED' && data?.item) {
+          const item = data.item;
+          setQueue((prev) => {
+            if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
+              return prev;
+            }
+            const next = [...prev, item];
+            const activePlaying = next.find((q) => q.status === 'playing');
+            if (!activePlaying && !isPlaying && countdownTimerRef.current === null) {
+              setTimeout(() => {
+                startSongWithCountdown(item, next);
+              }, 120);
+            }
+            return next;
+          });
         } else if (type === 'SCORE_RECORDED') {
           setScores((prev) => [data, ...prev]);
+        } else if (type === 'SONG_ENDED') {
+          handleSongEnded();
+        } else if (type === 'PUBLIC_SCREEN_HEARTBEAT' || type === 'PUBLIC_SCREEN_OPEN') {
+          setIsSecondMonitorOpen(true);
+        } else if (type === 'PUBLIC_SCREEN_CLOSED') {
+          setIsSecondMonitorOpen(false);
+        } else if (type === 'SKIP_INTERMISSION') {
+          skipIntermissionRef.current();
+        } else if (type === 'START_COUNTDOWN') {
+          startCountdownRef.current(data?.item);
+        } else if (type === 'PLAY_REQUESTED') {
+          playRef.current();
+        } else if (type === 'PAUSE_REQUESTED') {
+          pauseRef.current();
+        } else if (type === 'STOP_REQUESTED') {
+          stopRef.current();
+        } else if (type === 'NEXT_REQUESTED') {
+          nextRef.current();
+        } else if (type === 'PREVIOUS_REQUESTED') {
+          previousRef.current();
+        } else if (type === 'PITCH_CHANGE_REQUESTED') {
+          if (typeof data?.pitchShift === 'number') pitchChangeRef.current(data.pitchShift);
+        } else if (type === 'SEEK_REQUESTED') {
+          if (typeof data?.time === 'number') seekRef.current(data.time);
+        } else if (type === 'VOLUME_CHANGE_REQUESTED') {
+          if (typeof data?.volume === 'number') volumeChangeRef.current(data.volume);
+        } else if (type === 'PLAY_ITEM_REQUESTED') {
+          if (data?.item) playItemRef.current(data.item);
+        } else if (type === 'REACTION_REQUESTED') {
+          if (data?.type) reactionRef.current(data.type, data.senderName || 'Monitor Guia');
         }
       };
     }
@@ -217,11 +468,30 @@ export default function App() {
           const parsed = JSON.parse(e.newValue);
           handleIncomingReaction(parsed.reaction, parsed.counts);
         } catch {}
+      } else if (e.key === 'karaoke50_live_crowd_vote' && e.newValue) {
+        try {
+          const parsedV = JSON.parse(e.newValue);
+          if (parsedV.averageScore !== undefined) {
+            setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, parsedV.averageScore)));
+          }
+        } catch {}
       } else if (e.key === 'karaoke50_offline_queue' && e.newValue) {
         try {
           const parsedQ = JSON.parse(e.newValue);
           setQueue(parsedQ);
         } catch {}
+      } else if (e.key === 'karaoke50_playback_sync' && e.newValue) {
+        try {
+          const p = JSON.parse(e.newValue);
+          if (typeof p.isPlaying === 'boolean') setIsPlaying(p.isPlaying);
+          if (typeof p.isIntermission === 'boolean') setIsIntermission(p.isIntermission);
+          if (typeof p.intermissionCountdown === 'number') setIntermissionCountdown(p.intermissionCountdown);
+          if (typeof p.showingScore === 'boolean') setShowingScore(p.showingScore);
+          if (typeof p.currentTime === 'number') setPlaybackTime(p.currentTime);
+          if (Array.isArray(p.queue)) setQueue(p.queue);
+        } catch {}
+      } else if (e.key === 'karaoke50_public_screen_active') {
+        setIsSecondMonitorOpen(!!e.newValue);
       }
     };
     window.addEventListener('storage', handleStorage);
@@ -235,8 +505,25 @@ export default function App() {
           const payload = JSON.parse(e.data);
           if (payload.type === 'REACTION_ADDED') {
             handleIncomingReaction(payload.data.reaction, payload.data.counts);
+          } else if (payload.type === 'CROWD_VOTE_ADDED') {
+            if (payload.data?.averageScore !== undefined) {
+              setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, payload.data.averageScore)));
+            }
+          } else if (payload.type === 'CROWD_VOTES_CLEARED') {
+            setCrowdAverageScore(0);
+          } else if (payload.type === 'REACTIONS_RESET') {
+            setReactionCounts(payload.data.counts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
+            setReactions([]);
           } else if (payload.type === 'QUEUE_UPDATED') {
             setQueue(payload.data);
+          } else if (payload.type === 'SONG_QUEUED' && payload.data?.item) {
+            const item = payload.data.item;
+            setQueue((prev) => {
+              if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
+                return prev;
+              }
+              return [...prev, item];
+            });
           } else if (payload.type === 'SCORE_RECORDED') {
             setScores((prev) => [payload.data, ...prev]);
           } else if (payload.type === 'SETTINGS_UPDATED') {
@@ -244,14 +531,65 @@ export default function App() {
           }
         } catch {}
       };
+      eventSource.onerror = () => {};
     } catch {}
 
     // D. 600ms polling fallback for reaction & queue reliability (no clock dependency)
     const pollInterval = setInterval(async () => {
       try {
-        const res = await api.getReactions(0);
-        if (res.counts) {
-          setReactionCounts(res.counts);
+        const [res, crowdRes, qRes] = await Promise.all([
+          api.getReactions(0),
+          api.getCrowdVotes(),
+          api.getQueue()
+        ]);
+        if (qRes && Array.isArray(qRes)) {
+          setQueue((prevQueue) => {
+            // Deduplicate incoming qRes by id
+            const uniqueIncoming = qRes.filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
+
+            // Find items in prevQueue added via mobile/cloudSync that haven't shown up in uniqueIncoming yet
+            const missingInServer = prevQueue.filter(
+              (p) => !uniqueIncoming.some((s) => s.id === p.id || (s.songId === p.songId && s.singerName.toLowerCase() === p.singerName.toLowerCase()))
+            );
+
+            if (missingInServer.length > 0) {
+              // Push missing items to backend so backend doesn't lose them
+              missingInServer.forEach((m) => {
+                api.addToQueue(m.songId, m.singerName, m.pitchShift || 0, m.addedBy, {
+                  id: m.id,
+                  youtubeId: m.youtubeId,
+                  songTitle: m.songTitle,
+                  artist: m.artist,
+                  genre: m.genre,
+                  duration: m.duration,
+                  thumbnail: m.thumbnail
+                }).catch(() => {});
+              });
+              const merged = [...uniqueIncoming, ...missingInServer];
+              return merged.filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
+            }
+
+            if (prevQueue.length !== uniqueIncoming.length) return uniqueIncoming;
+            const hasDiff = uniqueIncoming.some((item, idx) => {
+              const prev = prevQueue[idx];
+              return !prev || prev.id !== item.id || prev.status !== item.status;
+            });
+            return hasDiff ? uniqueIncoming : prevQueue;
+          });
+        }
+        // Pontuação acumula de forma contínua sem diminuir e sem sumir (máximo 200 pts)
+        if (crowdRes && typeof crowdRes.averageScore === 'number' && crowdRes.averageScore > 0) {
+          setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, crowdRes.averageScore)));
+        }
+        // Reações somam sem limites de forma contínua sem diminuir e sem sumir
+        if (res.counts && typeof res.counts.total === 'number' && res.counts.total > 0) {
+          setReactionCounts((prev) => {
+            const nextTotal = Math.max(prev.total || 0, res.counts.total);
+            return {
+              ...res.counts,
+              total: nextTotal
+            };
+          });
         }
         if (res.recent && res.recent.length > 0) {
           const brandNew = res.recent.filter((r) => !seenReactionIdsRef.current.has(r.id));
@@ -265,10 +603,190 @@ export default function App() {
       } catch {}
     }, 600);
 
+    // Global Cloud Relay handler for real-time mobile sync across separate networks & domains
+    const unsubscribeCloud = cloudSync.subscribe((msg) => {
+      const { type, data } = msg;
+      if (type === 'REACTION_ADDED' && data?.reaction) {
+        handleIncomingReaction(data.reaction, data.counts);
+      } else if (type === 'CROWD_VOTE_ADDED' && data) {
+        if (data.averageScore !== undefined) {
+          setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, data.averageScore, prev + (data.vote?.score || 0))));
+        }
+      } else if (type === 'CROWD_VOTES_CLEARED') {
+        setCrowdAverageScore(0);
+      } else if (type === 'SONG_STARTED') {
+        setCrowdAverageScore(0);
+        setIsIntermission(false);
+        setShowingScore(false);
+        setIsPlaying(true);
+        setPlaybackTime(0);
+        if (data?.queue && Array.isArray(data.queue)) {
+          setQueue(data.queue);
+        } else if (data?.songId) {
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === data.songId
+                ? { ...q, status: 'playing' }
+                : q.status === 'playing'
+                ? { ...q, status: 'finished' }
+                : q
+            )
+          );
+        }
+      } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
+        if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
+        if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
+        if (typeof data.duration === 'number') setDuration(data.duration);
+        if (typeof data.pitchShift === 'number') {
+          setPitchShift(data.pitchShift);
+          audioEngine.setPitchShift(data.pitchShift);
+        }
+        if (typeof data.volume === 'number') {
+          setVolume(data.volume);
+          audioEngine.setVolume(data.volume);
+        }
+        if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
+        if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+        if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+        if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
+        if (data.lastScoreData) setLastScoreData(data.lastScoreData);
+        if (Array.isArray(data.queue)) {
+          setQueue(data.queue);
+        } else if (data.currentSongId) {
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === data.currentSongId
+                ? { ...q, status: 'playing' }
+                : q.status === 'playing'
+                ? { ...q, status: 'waiting' }
+                : q
+            )
+          );
+        }
+        if (typeof data.crowdAverageScore === 'number') setCrowdAverageScore(data.crowdAverageScore);
+        if (data.reactionCounts) setReactionCounts(data.reactionCounts);
+      } else if (type === 'REQUEST_PLAYBACK_STATE') {
+        broadcastPlaybackStateRef.current?.();
+      } else if (type === 'PITCH_CHANGED' && typeof data?.pitchShift === 'number') {
+        setPitchShift(data.pitchShift);
+        audioEngine.setPitchShift(data.pitchShift);
+      } else if (type === 'REACTIONS_RESET') {
+        setReactionCounts({ fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
+        setReactions([]);
+        seenReactionIdsRef.current.clear();
+      } else if (type === 'PUBLIC_SCREEN_HEARTBEAT' || type === 'PUBLIC_SCREEN_OPEN') {
+        setIsSecondMonitorOpen(true);
+      } else if (type === 'PUBLIC_SCREEN_CLOSED') {
+        setIsSecondMonitorOpen(false);
+      } else if (type === 'SONG_QUEUED' && data?.item) {
+        const item = data.item;
+        setQueue((prev) => {
+          if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
+            return prev;
+          }
+          const next = [...prev, item];
+          setTimeout(() => {
+            cloudSync.publish('QUEUE_UPDATED', next);
+          }, 50);
+
+          // If no song is currently playing or in countdown, start countdown for this song immediately!
+          const activePlaying = next.find((q) => q.status === 'playing');
+          if (!activePlaying && !isPlaying && countdownTimerRef.current === null) {
+            setTimeout(() => {
+              startSongWithCountdown(item, next);
+            }, 120);
+          }
+
+          return next;
+        });
+        // Immediately persist to local server so 600ms polling never wipes it out!
+        api.addToQueue(item.songId, item.singerName, item.pitchShift || 0, 'mobile', {
+          id: item.id,
+          youtubeId: item.youtubeId,
+          songTitle: item.songTitle,
+          artist: item.artist,
+          genre: item.genre,
+          duration: item.duration,
+          thumbnail: item.thumbnail
+        }).catch(() => {});
+      } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
+        setQueue(data);
+      } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+        setIsIntermission(true);
+        if (typeof data?.countdown === 'number') {
+          setIntermissionCountdown(data.countdown);
+        }
+        if (data?.currentSongId) {
+          setQueue((prev) =>
+            prev.map((q) =>
+              q.id === data.currentSongId
+                ? { ...q, status: 'playing' }
+                : q.status === 'playing'
+                ? { ...q, status: 'waiting' }
+                : q
+            )
+          );
+        }
+      } else if (type === 'INTERMISSION_ENDED') {
+        setIsIntermission(false);
+      } else if (type === 'SONG_ENDED') {
+        handleSongEnded();
+      } else if (type === 'SKIP_INTERMISSION') {
+        skipIntermissionRef.current();
+      } else if (type === 'START_COUNTDOWN') {
+        startCountdownRef.current(data?.item);
+      } else if (type === 'PLAY_REQUESTED') {
+        playRef.current();
+      } else if (type === 'PAUSE_REQUESTED') {
+        pauseRef.current();
+      } else if (type === 'STOP_REQUESTED') {
+        stopRef.current();
+      } else if (type === 'NEXT_REQUESTED') {
+        nextRef.current();
+      } else if (type === 'PREVIOUS_REQUESTED') {
+        previousRef.current();
+      } else if (type === 'PITCH_CHANGE_REQUESTED') {
+        if (typeof data?.pitchShift === 'number') pitchChangeRef.current(data.pitchShift);
+      } else if (type === 'SEEK_REQUESTED') {
+        if (typeof data?.time === 'number') seekRef.current(data.time);
+      } else if (type === 'VOLUME_CHANGE_REQUESTED') {
+        if (typeof data?.volume === 'number') volumeChangeRef.current(data.volume);
+      } else if (type === 'PLAY_ITEM_REQUESTED') {
+        if (data?.item) playItemRef.current(data.item);
+      } else if (type === 'REACTION_REQUESTED') {
+        if (data?.type) reactionRef.current(data.type, data.senderName || 'Monitor Guia');
+      }
+    });
+
+    // Also poll recent cloud messages on startup with deduplication
+    cloudSync.pollRecentMessages().then((msgs) => {
+      msgs.forEach((msg) => {
+        if (msg.type === 'SONG_QUEUED' && msg.data?.item) {
+          const item = msg.data.item;
+          setQueue((prev) => {
+            if (prev.some((q) => q.id === item.id || (q.songId === item.songId && q.singerName.toLowerCase() === item.singerName.toLowerCase()))) {
+              return prev;
+            }
+            return [...prev, item];
+          });
+          api.addToQueue(item.songId, item.singerName, item.pitchShift || 0, 'mobile', {
+            id: item.id,
+            youtubeId: item.youtubeId,
+            songTitle: item.songTitle,
+            artist: item.artist,
+            genre: item.genre,
+            duration: item.duration,
+            thumbnail: item.thumbnail
+          }).catch(() => {});
+        }
+      });
+    }).catch(() => {});
+
     return () => {
       if (eventSource) eventSource.close();
       window.removeEventListener('storage', handleStorage);
       clearInterval(pollInterval);
+      unsubscribeCloud();
     };
   }, []);
 
@@ -278,8 +796,13 @@ export default function App() {
       seenReactionIdsRef.current.add(reaction.id);
       setReactions((prev) => [...prev.slice(-30), reaction]);
     }
-    if (counts) {
-      setReactionCounts(counts);
+
+    // Reações somam sem limites de forma contínua exclusivamente quando enviado emoji
+    if (counts && typeof counts.fire === 'number') {
+      setReactionCounts((prev) => {
+        const nextTotal = Math.max((prev.total || 0) + 1, counts.total);
+        return { ...counts, total: nextTotal };
+      });
     } else {
       setReactionCounts((prev) => {
         const next = { ...prev };
@@ -317,11 +840,13 @@ export default function App() {
       clearInterval(playbackTimerRef.current);
       playbackTimerRef.current = setInterval(() => {
         setPlaybackTime((prev) => {
-          if (prev >= duration) {
-            handleSongEnded();
+          const next = prev + 1;
+          if (next >= duration) {
+            clearInterval(playbackTimerRef.current);
+            setTimeout(() => handleSongEnded(), 0);
             return duration;
           }
-          return prev + 1;
+          return next;
         });
       }, 1000);
     } else {
@@ -333,106 +858,382 @@ export default function App() {
     };
   }, [isPlaying, duration, pitchShift, volume, isMuted, currentQueueItem?.id]);
 
+  // Cross-Tab Playback Synchronization for Monitor 2 (Telão / Guia Público)
+  const broadcastPlaybackState = (customState?: Partial<{
+    isPlaying: boolean;
+    currentTime: number;
+    currentSongId: string;
+    isIntermission: boolean;
+    intermissionCountdown: number;
+    showingScore: boolean;
+    queue: QueueItem[];
+    currentQueueItem?: QueueItem | null;
+  }>) => {
+    const activeQueueItem = customState?.currentQueueItem !== undefined ? customState.currentQueueItem : currentQueueItem;
+    const stateData = {
+      isPlaying: customState?.isPlaying !== undefined ? customState.isPlaying : isPlaying,
+      currentTime: customState?.currentTime !== undefined ? customState.currentTime : playbackTime,
+      currentSongId: customState?.currentSongId || activeQueueItem?.id,
+      currentQueueItem: activeQueueItem,
+      duration: duration,
+      pitchShift: pitchShift,
+      volume: volume,
+      isMuted: isMuted,
+      isIntermission: customState?.isIntermission !== undefined ? customState.isIntermission : isIntermission,
+      intermissionCountdown: customState?.intermissionCountdown !== undefined ? customState.intermissionCountdown : intermissionCountdown,
+      showingScore: customState?.showingScore !== undefined ? customState.showingScore : showingScore,
+      queue: customState?.queue || queue,
+      reactionCounts: reactionCounts,
+      crowdAverageScore: crowdAverageScore,
+      lastScoreData: lastScoreData,
+      timestamp: Date.now()
+    };
+
+    if (syncChannel) {
+      try {
+        syncChannel.postMessage({ type: 'PLAYBACK_STATE_SYNC', data: stateData });
+      } catch {}
+    }
+
+    cloudSync.publish('PLAYBACK_STATE_SYNC', stateData);
+
+    try {
+      localStorage.setItem('karaoke50_playback_sync', JSON.stringify(stateData));
+    } catch {}
+  };
+
+  useEffect(() => {
+    broadcastPlaybackStateRef.current = () => broadcastPlaybackState();
+  });
+
+  // Start any song with the synchronized countdown across all monitors (Monitor 1 & Monitor 2 / Telão)
+  const startSongWithCountdown = (targetItem: QueueItem, currentQueueState?: QueueItem[], keepScoreShowing: boolean = false) => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+
+    const baseQueue = currentQueueState || queue;
+    const updatedQueue = baseQueue.map((item) =>
+      item.id === targetItem.id
+        ? { ...item, status: 'playing' as const }
+        : item.status === 'playing'
+        ? { ...item, status: 'waiting' as const }
+        : item
+    );
+    setQueue(updatedQueue);
+    api.updateQueueItem(targetItem.id, { status: 'playing' }).catch(() => {});
+    if (syncChannel) {
+      syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: updatedQueue });
+    }
+    cloudSync.publish('QUEUE_UPDATED', updatedQueue);
+
+    const initialCountdown = Math.max(3, Number(settings.countdownSeconds ?? settings.intermissionSeconds ?? 20) || 20);
+
+    setPlaybackTime(0);
+    setDuration(targetItem.duration || 210);
+    setPitchShift(targetItem.pitchShift || 0);
+    setIsPlaying(false);
+    setIsIntermission(true);
+    setIntermissionCountdown(initialCountdown);
+    setShowingScore(keepScoreShowing);
+    isTransitioningRef.current = false;
+
+    const intermissionData = {
+      countdown: initialCountdown,
+      nextSinger: targetItem.singerName,
+      nextSong: targetItem.songTitle,
+      currentSongId: targetItem.id
+    };
+
+    if (syncChannel) {
+      syncChannel.postMessage({ type: 'INTERMISSION_STARTED', data: intermissionData });
+    }
+    cloudSync.publish('INTERMISSION_STARTED', intermissionData);
+
+    broadcastPlaybackState({
+      isPlaying: false,
+      currentTime: 0,
+      currentSongId: targetItem.id,
+      isIntermission: true,
+      intermissionCountdown: initialCountdown,
+      showingScore: keepScoreShowing,
+      queue: updatedQueue
+    });
+
+    let counter = initialCountdown;
+    countdownTimerRef.current = setInterval(() => {
+      counter -= 1;
+      setIntermissionCountdown(counter);
+
+      const tickData = {
+        countdown: counter,
+        nextSinger: targetItem.singerName,
+        nextSong: targetItem.songTitle,
+        currentSongId: targetItem.id
+      };
+
+      if (syncChannel) {
+        syncChannel.postMessage({ type: 'INTERMISSION_TICK', data: tickData });
+      }
+      cloudSync.publish('INTERMISSION_TICK', tickData);
+
+      broadcastPlaybackState({
+        isPlaying: false,
+        currentTime: 0,
+        currentSongId: targetItem.id,
+        isIntermission: true,
+        intermissionCountdown: counter,
+        showingScore: keepScoreShowing,
+        queue: updatedQueue
+      });
+
+      if (counter <= 0) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+        setIsIntermission(false);
+        setShowingScore(false);
+
+        if (syncChannel) {
+          syncChannel.postMessage({ type: 'INTERMISSION_ENDED' });
+        }
+        cloudSync.publish('INTERMISSION_ENDED', {});
+
+        setPlaybackTime(0);
+        setDuration(targetItem.duration || 210);
+        setIsPlaying(true);
+        isTransitioningRef.current = false;
+        hasEverStartedRef.current = targetItem.id;
+
+        const zeroCounts = { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 };
+        setReactionCounts(zeroCounts);
+        setReactions([]);
+        setCrowdAverageScore(0);
+        seenReactionIdsRef.current.clear();
+        api.resetReactions().catch(() => {});
+        api.resetCrowdVotes().catch(() => {});
+
+        const songStartedPayload = {
+          songId: targetItem.id,
+          singerName: targetItem.singerName,
+          songTitle: targetItem.songTitle,
+          youtubeId: targetItem.youtubeId,
+          isPlaying: true,
+          queue: updatedQueue
+        };
+
+        if (syncChannel) {
+          syncChannel.postMessage({ type: 'SONG_STARTED', data: songStartedPayload });
+          syncChannel.postMessage({ type: 'REACTIONS_RESET', data: { counts: zeroCounts } });
+          syncChannel.postMessage({ type: 'CROWD_VOTES_CLEARED' });
+        }
+
+        cloudSync.publish('SONG_STARTED', songStartedPayload);
+        cloudSync.publish('REACTIONS_RESET', { counts: zeroCounts });
+        cloudSync.publish('CROWD_VOTES_CLEARED', {});
+
+        broadcastPlaybackState({
+          isPlaying: true,
+          currentTime: 0,
+          currentSongId: targetItem.id,
+          isIntermission: false,
+          intermissionCountdown: 0,
+          showingScore: false,
+          queue: updatedQueue
+        });
+      }
+    }, 1000);
+  };
+
   // ADVANCE DIRECTLY TO THE NEXT SINGER IN THE KARAOKE LIST (NO LOOPING, NO RANDOM SONGS)
   const handleSongEnded = () => {
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
+    hasEverStartedRef.current = null;
 
     setIsPlaying(false);
 
     if (currentQueueItem) {
-      // 1. Calculate Score (0 to 100)
-      const baseVocal = Math.floor(86 + Math.random() * 11);
-      const energy = Math.floor(88 + Math.random() * 10);
-      const reactionBonus = Math.min(12, Math.floor(reactionCounts.total / 4));
-      const finalScore = Math.min(100, Math.round((baseVocal + energy) / 2 + reactionBonus));
+      // 1. Calculate Real Score: Microphone Vocal (50%) + Soundboard Energy (25%) + Crowd Votes (25%)
+      const vocalMetrics = audioEngine.getVocalMetrics();
+      const vocalScore = vocalMetrics.totalSingingSeconds > 2
+        ? vocalMetrics.vocalScore
+        : Math.floor(86 + Math.random() * 8);
 
-      const scorePayload = {
-        singerName: currentQueueItem.singerName,
-        songTitle: currentQueueItem.songTitle,
-        finalScore,
-        vocalScore: baseVocal,
-        energyScore: energy,
-        crowdScore: 90 + reactionBonus,
-        reactions: reactionCounts.total
-      };
+      const energyScore = vocalMetrics.totalSingingSeconds > 2
+        ? vocalMetrics.energyScore
+        : Math.floor(88 + Math.random() * 8);
 
-      setLastScoreData(scorePayload);
-      setShowingScore(true);
+      // Async fetch crowd votes and compute final score
+      (async () => {
+        let crowdScore = 90;
+        try {
+          const crowdData = await api.getCrowdVotes();
+          if (crowdData?.totalVotes > 0) {
+            crowdScore = crowdData.averageScore;
+          } else {
+            const reactionBonus = Math.min(10, Math.floor(reactionCounts.total / 4));
+            crowdScore = 88 + reactionBonus;
+          }
+        } catch {}
 
-      // Save score to database
-      api.saveScore({
-        songTitle: currentQueueItem.songTitle,
-        artist: currentQueueItem.artist,
-        singerName: currentQueueItem.singerName,
-        finalScore,
-        vocalScore: baseVocal,
-        energyScore: energy,
-        crowdScore: 90 + reactionBonus,
-        totalReactions: reactionCounts.total,
-        mode: settings.scoringMode
-      }).then((savedScore) => {
-        setScores((prev) => [savedScore, ...prev]);
-        if (syncChannel) {
-          syncChannel.postMessage({ type: 'SCORE_RECORDED', data: savedScore });
-        }
-      }).catch(() => {});
+        // Combined score formula: 50% Vocal (Microphone) + 25% Energy + 25% Crowd Help
+        const finalScore = Math.min(100, Math.max(50, Math.round(vocalScore * 0.5 + energyScore * 0.25 + crowdScore * 0.25)));
+
+        const scorePayload = {
+          singerName: currentQueueItem.singerName,
+          songTitle: currentQueueItem.songTitle,
+          finalScore,
+          vocalScore,
+          energyScore,
+          crowdScore,
+          reactions: reactionCounts.total
+        };
+
+        setLastScoreData(scorePayload);
+        setShowingScore(true);
+
+        // Save score to database
+        api.saveScore({
+          songTitle: currentQueueItem.songTitle,
+          artist: currentQueueItem.artist,
+          singerName: currentQueueItem.singerName,
+          finalScore,
+          vocalScore,
+          energyScore,
+          crowdScore,
+          totalReactions: reactionCounts.total,
+          mode: 'microphone'
+        }).then((savedScore) => {
+          setScores((prev) => [savedScore, ...prev]);
+          if (syncChannel) {
+            syncChannel.postMessage({ type: 'SCORE_RECORDED', data: savedScore });
+          }
+        }).catch(() => {});
+
+        // Reset vocal performance metrics for next singer
+        audioEngine.resetVocalPerformance();
+      })();
 
       // Identify next song in the queue
       const remainingQueue = queue.filter((q) => q.id !== currentQueueItem.id);
 
-      // Show congratulations & score for 5.5 seconds, then advance directly to next singer!
-      setTimeout(() => {
-        setShowingScore(false);
+      // Remove the finished song immediately from queue
+      api.removeFromQueue(currentQueueItem.id);
+      setQueue(remainingQueue);
 
-        // Remove the finished song from queue (PREVENTS ANY LOOPING)
-        api.removeFromQueue(currentQueueItem.id);
-        setQueue(remainingQueue);
+      if (syncChannel) {
+        syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: remainingQueue });
+      }
+      cloudSync.publish('QUEUE_UPDATED', remainingQueue);
 
+      if (remainingQueue.length > 0) {
+        // Display the Configured Countdown on TV & Screen immediately as requested!
+        startSongWithCountdown(remainingQueue[0], remainingQueue, false);
+      } else {
+        // Queue is now empty! Standby mode waiting for audience to queue songs.
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
+        setIsIntermission(false);
+        setIsPlaying(false);
+        setPlaybackTime(0);
+        isTransitioningRef.current = false;
+
+        // Reset reactions and crowd score when song ends
+        const zeroCounts = { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 };
+        setReactionCounts(zeroCounts);
+        setReactions([]);
+        setCrowdAverageScore(0);
+        seenReactionIdsRef.current.clear();
+        api.resetReactions().catch(() => {});
+        api.resetCrowdVotes().catch(() => {});
         if (syncChannel) {
-          syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: remainingQueue });
+          syncChannel.postMessage({ type: 'REACTIONS_RESET', data: { counts: zeroCounts } });
+          syncChannel.postMessage({ type: 'CROWD_VOTES_CLEARED' });
         }
-
-        if (remainingQueue.length > 0) {
-          // Display the Next Singer Announcement on TV & screen
-          const nextSingerItem = remainingQueue[0];
-          setIsIntermission(true);
-          setIntermissionCountdown(5);
-
-          let counter = 5;
-          const countdownTimer = setInterval(() => {
-            counter -= 1;
-            setIntermissionCountdown(counter);
-
-            if (counter <= 0) {
-              clearInterval(countdownTimer);
-              setIsIntermission(false);
-
-              // Mark next item as playing
-              api.updateQueueItem(nextSingerItem.id, { status: 'playing' });
-              const updatedQueue = remainingQueue.map((item, idx) =>
-                idx === 0 ? { ...item, status: 'playing' as const } : item
-              );
-              setQueue(updatedQueue);
-
-              // Automatically start playing the next song!
-              setPlaybackTime(0);
-              setDuration(nextSingerItem.duration || 210);
-              setIsPlaying(true);
-              isTransitioningRef.current = false;
-            }
-          }, 1000);
-        } else {
-          // Queue is now empty! Standby mode waiting for audience to queue songs.
-          // DO NOT ADD RANDOM SONGS!
-          setIsIntermission(false);
-          setIsPlaying(false);
-          setPlaybackTime(0);
-          isTransitioningRef.current = false;
-        }
-      }, 5500);
+        cloudSync.publish('REACTIONS_RESET', { counts: zeroCounts });
+        cloudSync.publish('CROWD_VOTES_CLEARED', {});
+        broadcastPlaybackState({
+          isPlaying: false,
+          currentTime: 0,
+          isIntermission: false,
+          intermissionCountdown: 0,
+          showingScore: false,
+          queue: []
+        });
+      }
     } else {
       isTransitioningRef.current = false;
+    }
+  };
+
+  const handleSkipIntermission = () => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setIsIntermission(false);
+    setShowingScore(false);
+    if (syncChannel) {
+      syncChannel.postMessage({ type: 'INTERMISSION_ENDED' });
+    }
+    cloudSync.publish('INTERMISSION_ENDED', {});
+
+    if (queue.length > 0) {
+      const nextSingerItem = queue.find((q) => q.status !== 'finished') || queue[0];
+      api.updateQueueItem(nextSingerItem.id, { status: 'playing' });
+      const updatedQueue = queue.map((item) =>
+        item.id === nextSingerItem.id ? { ...item, status: 'playing' as const } : item
+      );
+      setQueue(updatedQueue);
+      if (syncChannel) {
+        syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: updatedQueue });
+      }
+      cloudSync.publish('QUEUE_UPDATED', updatedQueue);
+
+      setPlaybackTime(0);
+      setDuration(nextSingerItem.duration || 210);
+      setIsPlaying(true);
+      isTransitioningRef.current = false;
+
+      const zeroCounts = { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 };
+      setReactionCounts(zeroCounts);
+      setReactions([]);
+      setCrowdAverageScore(0);
+      seenReactionIdsRef.current.clear();
+      api.resetReactions().catch(() => {});
+      api.resetCrowdVotes().catch(() => {});
+
+      const songStartedPayload = {
+        songId: nextSingerItem.id,
+        singerName: nextSingerItem.singerName,
+        songTitle: nextSingerItem.songTitle,
+        youtubeId: nextSingerItem.youtubeId,
+        isPlaying: true,
+        queue: updatedQueue
+      };
+
+      if (syncChannel) {
+        syncChannel.postMessage({ type: 'SONG_STARTED', data: songStartedPayload });
+        syncChannel.postMessage({ type: 'REACTIONS_RESET', data: { counts: zeroCounts } });
+        syncChannel.postMessage({ type: 'CROWD_VOTES_CLEARED' });
+      }
+
+      cloudSync.publish('SONG_STARTED', songStartedPayload);
+      cloudSync.publish('REACTIONS_RESET', { counts: zeroCounts });
+      cloudSync.publish('CROWD_VOTES_CLEARED', {});
+
+      broadcastPlaybackState({
+        isPlaying: true,
+        currentTime: 0,
+        currentSongId: nextSingerItem.id,
+        isIntermission: false,
+        intermissionCountdown: 0,
+        showingScore: false,
+        queue: updatedQueue
+      });
     }
   };
 
@@ -442,18 +1243,37 @@ export default function App() {
 
   // Player controls
   const handlePlay = () => {
-    if (!currentQueueItem && queue.length > 0) {
-      api.updateQueueItem(queue[0].id, { status: 'playing' });
-      setQueue((prev) => prev.map((q, idx) => idx === 0 ? { ...q, status: 'playing' } : q));
+    if (isPlaying) return;
+    if (isIntermission) return;
+
+    const targetItem = currentQueueItem || queue.find((q) => q.status !== 'finished') || (queue.length > 0 ? queue[0] : null);
+    if (!targetItem) return;
+
+    // Only resume without countdown if THIS song was already actively playing and was paused in the middle
+    if (targetItem.status === 'playing' && playbackTime > 0 && hasEverStartedRef.current === targetItem.id) {
+      setIsPlaying(true);
+      broadcastPlaybackState({ isPlaying: true });
+      return;
     }
-    setIsPlaying(true);
+
+    // Starting any song / playback (including the first one!): start with the synchronized countdown across monitors!
+    startSongWithCountdown(targetItem);
   };
 
-  const handlePause = () => setIsPlaying(false);
+  const handlePlayItem = (item: QueueItem) => {
+    startSongWithCountdown(item);
+  };
+
+  const handlePause = () => {
+    setIsPlaying(false);
+    broadcastPlaybackState({ isPlaying: false });
+  };
 
   const handleStop = () => {
     setIsPlaying(false);
     setPlaybackTime(0);
+    hasEverStartedRef.current = null;
+    broadcastPlaybackState({ isPlaying: false, currentTime: 0 });
   };
 
   const handleNext = () => {
@@ -462,6 +1282,7 @@ export default function App() {
 
   const handlePrevious = () => {
     setPlaybackTime(0);
+    broadcastPlaybackState({ currentTime: 0 });
   };
 
   const handlePitchChange = (p: number) => {
@@ -470,6 +1291,10 @@ export default function App() {
     if (currentQueueItem) {
       api.updateQueueItem(currentQueueItem.id, { pitchShift: p });
     }
+    if (syncChannel) {
+      syncChannel.postMessage({ type: 'PITCH_CHANGED', data: { pitchShift: p } });
+    }
+    cloudSync.publish('PITCH_CHANGED', { pitchShift: p });
   };
 
   const handleVolumeChange = (v: number) => {
@@ -485,6 +1310,7 @@ export default function App() {
 
   const handleSeek = (time: number) => {
     setPlaybackTime(time);
+    broadcastPlaybackState({ currentTime: time });
   };
 
   // Send a reaction directly from operator or guest
@@ -520,6 +1346,7 @@ export default function App() {
       if (syncChannel) {
         syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: nextQ });
       }
+      cloudSync.publish('QUEUE_UPDATED', nextQ);
       return nextQ;
     });
   };
@@ -530,15 +1357,25 @@ export default function App() {
     if (syncChannel) {
       syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: updated });
     }
+    cloudSync.publish('QUEUE_UPDATED', updated);
   };
 
   const handleUpdateQueueItem = async (id: string, updates: Partial<QueueItem>) => {
     await api.updateQueueItem(id, updates);
     setQueue((prev) => {
-      const nextQ = prev.map((q) => (q.id === id ? { ...q, ...updates } : q));
+      const nextQ = prev.map((q) => {
+        if (q.id === id) {
+          return { ...q, ...updates };
+        }
+        if (updates.status === 'playing' && q.status === 'playing') {
+          return { ...q, status: 'waiting' as const };
+        }
+        return q;
+      });
       if (syncChannel) {
         syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: nextQ });
       }
+      cloudSync.publish('QUEUE_UPDATED', nextQ);
       return nextQ;
     });
   };
@@ -580,8 +1417,60 @@ export default function App() {
   // Open Public TV Screen in a dedicated clean window for Monitor 2
   const handleOpenPublicWindow = () => {
     const baseUrl = window.location.origin;
-    window.open(`${baseUrl}?mode=public`, 'KaraokePublicWindow', 'width=1920,height=1080');
+
+    // As requested: before the music starts on TV / Monitor 2, initiate the 20-second countdown!
+    const targetItem = currentQueueItem || queue.find((q) => q.status === 'playing') || queue.find((q) => q.status === 'waiting') || (queue.length > 0 ? queue[0] : null);
+    if (targetItem) {
+      startSongWithCountdown(targetItem);
+    }
+
+    const win = window.open(`${baseUrl}?mode=public`, 'KaraokePublicWindow', 'width=1920,height=1080');
+    if (win) {
+      publicWindowRef.current = win;
+      setIsSecondMonitorOpen(true);
+      try {
+        localStorage.setItem('karaoke50_public_screen_active', Date.now().toString());
+      } catch {}
+    } else {
+      setCurrentView('public');
+    }
   };
+
+  // Keep command refs constantly in sync with latest handler functions
+  useEffect(() => {
+    skipIntermissionRef.current = handleSkipIntermission;
+    startCountdownRef.current = (item) => {
+      const targetItem = item || currentQueueItem || queue.find((q) => q.status !== 'finished') || (queue.length > 0 ? queue[0] : null);
+      if (targetItem) startSongWithCountdown(targetItem);
+    };
+    playRef.current = handlePlay;
+    pauseRef.current = handlePause;
+    stopRef.current = handleStop;
+    nextRef.current = handleNext;
+    previousRef.current = handlePrevious;
+    pitchChangeRef.current = handlePitchChange;
+    seekRef.current = handleSeek;
+    volumeChangeRef.current = handleVolumeChange;
+    playItemRef.current = handlePlayItem;
+    reactionRef.current = handleSendReaction;
+  });
+
+  // Periodic heartbeat check for Second Monitor (Tela Pública) active status
+  useEffect(() => {
+    const checkSecondMonitor = () => {
+      const isWinOpen = !!(publicWindowRef.current && !publicWindowRef.current.closed);
+      let isStorageActive = false;
+      try {
+        const raw = localStorage.getItem('karaoke50_public_screen_active');
+        isStorageActive = !!(raw && Date.now() - Number(raw) < 4000);
+      } catch {}
+      const isOpen = isWinOpen || isStorageActive;
+      setIsSecondMonitorOpen((prev) => (prev !== isOpen ? isOpen : prev));
+    };
+
+    const interval = setInterval(checkSecondMonitor, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Render view
   if (currentView === 'public') {
@@ -596,11 +1485,14 @@ export default function App() {
         isPlaying={isPlaying}
         isIntermission={isIntermission}
         intermissionCountdown={intermissionCountdown}
+        nextSingerItem={currentQueueItem || nextQueueItems[0] || null}
         showingScore={showingScore}
         lastScoreData={lastScoreData}
         reactions={reactions}
         settings={settings}
         event={event}
+        onSongEnded={handleSongEnded}
+        onOpenGuestMode={() => setCurrentView('mobile')}
         onBack={() => {
           if (window.location.search.includes('mode=public')) {
             window.history.pushState({}, '', window.location.pathname);
@@ -617,12 +1509,15 @@ export default function App() {
         songs={songs}
         queue={queue}
         event={event}
+        onBackToOperator={() => setCurrentView('operator')}
+        onOpenTvScreen={() => setCurrentView('public')}
         onSongAdded={async () => {
           const q = await api.getQueue();
           setQueue(q);
           if (syncChannel) {
             syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: q });
           }
+          cloudSync.publish('QUEUE_UPDATED', q);
         }}
       />
     );
@@ -635,6 +1530,7 @@ export default function App() {
           plans={plans}
           onEnterSystem={() => setCurrentView('operator')}
           onOpenLogin={() => setAuthModalOpen(true)}
+          onOpenMobile={() => setCurrentView('mobile')}
           onSelectPlan={handleOpenPlanCheckout}
         />
       ) : (
@@ -645,6 +1541,11 @@ export default function App() {
           queue={queue}
           reactions={reactions}
           reactionCounts={reactionCounts}
+          crowdAverageScore={crowdAverageScore}
+          isIntermission={isIntermission}
+          intermissionCountdown={intermissionCountdown}
+          nextSingerItem={currentQueueItem || nextQueueItems[0] || null}
+          onSkipIntermission={handleSkipIntermission}
           scores={scores}
           playlists={playlists}
           settings={settings}
@@ -657,7 +1558,7 @@ export default function App() {
             setCurrentUser(null);
             setCurrentView('landing');
           }}
-          onOpenPublicScreen={() => setCurrentView('public')}
+          onOpenPublicScreen={handleOpenPublicWindow}
           onOpenQrCode={() => setQrModalOpen(true)}
           onOpenDualMonitorGuide={() => setDualMonitorGuideOpen(true)}
           onOpenPhotoCapture={() => setPhotoCaptureOpen(true)}
@@ -690,6 +1591,7 @@ export default function App() {
           onUpdatePlan={handleUpdatePlan}
           onSubmitTicket={handleSubmitTicket}
           onSendReaction={handleSendReaction}
+          isSecondMonitorOpen={isSecondMonitorOpen}
           // Player state
           currentQueueItem={currentQueueItem}
           isPlaying={isPlaying}
@@ -699,6 +1601,7 @@ export default function App() {
           volume={volume}
           isMuted={isMuted}
           onPlay={handlePlay}
+          onPlayItem={handlePlayItem}
           onPause={handlePause}
           onStop={handleStop}
           onNext={handleNext}
@@ -736,8 +1639,47 @@ export default function App() {
 
       <DualMonitorGuide
         isOpen={dualMonitorGuideOpen}
+        isStandalonePage={window.location.search.includes('mode=guide') || window.location.search.includes('mode=guia') || window.location.pathname === '/guia'}
         onClose={() => setDualMonitorGuideOpen(false)}
         onOpenPublicWindow={handleOpenPublicWindow}
+        isIntermission={isIntermission}
+        intermissionCountdown={intermissionCountdown}
+        currentQueueItem={currentQueueItem}
+        isPlaying={isPlaying}
+        playbackTime={playbackTime}
+        duration={duration}
+        pitchShift={pitchShift}
+        volume={volume}
+        isMuted={isMuted}
+        queue={queue}
+        scores={scores}
+        crowdAverageScore={crowdAverageScore}
+        reactionCounts={reactionCounts}
+        reactions={reactions}
+        lastScoreData={lastScoreData}
+        showingScore={showingScore}
+        settings={settings}
+        event={event}
+        onPlay={handlePlay}
+        onPlayItem={handlePlayItem}
+        onPause={handlePause}
+        onStop={handleStop}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+        onPitchChange={handlePitchChange}
+        onVolumeChange={handleVolumeChange}
+        onToggleMute={handleToggleMute}
+        onSeek={handleSeek}
+        onSendReaction={handleSendReaction}
+        onOpenPhotoCapture={() => setPhotoCaptureOpen(true)}
+        onOpenQrCode={() => setQrModalOpen(true)}
+        onSkipIntermission={handleSkipIntermission}
+        onStartCountdown={() => {
+          const targetItem = currentQueueItem || queue.find((q) => q.status !== 'finished') || (queue.length > 0 ? queue[0] : null);
+          if (targetItem) {
+            startSongWithCountdown(targetItem);
+          }
+        }}
       />
 
       <PhotoCaptureModal

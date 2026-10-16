@@ -93,6 +93,26 @@ export interface ReactionCounts {
 
 export type ScoringMode = 'auto' | 'microphone' | 'crowd' | 'random' | 'manual';
 
+export interface VocalMetrics {
+  volume: number; // 0 - 100
+  isSinging: boolean;
+  pitchHz: number;
+  note: string;
+  cents: number;
+  clarity: number;
+  vocalScore: number;
+  energyScore: number;
+  totalSingingSeconds: number;
+}
+
+export interface CrowdVote {
+  id: string;
+  singerName: string;
+  voterName: string;
+  score: number;
+  timestamp: number;
+}
+
 export interface ScoreRecord {
   id: string;
   songTitle: string;
@@ -138,9 +158,13 @@ export interface SystemSettings {
   backgroundStyle: 'abstract' | 'minimal' | 'stage';
   scoringMode: ScoringMode;
   photoCaptureEnabled: boolean;
+  customQrUrl?: string;
+  customQrImage?: string;
+  showQrDuringSongs?: boolean;
   photoCountdownSeconds: number;
   autoDjEnabled: boolean;
   intermissionSeconds: number;
+  countdownSeconds?: number;
   publicScreenWatermark: boolean;
   shortcuts: {
     playPause: string;

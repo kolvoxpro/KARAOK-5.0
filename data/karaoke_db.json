@@ -28,12 +28,261 @@
       "status": "active",
       "sessionCode": "KARAOKE50",
       "totalSingers": 14,
-      "totalSongsSung": 29,
-      "totalReactions": 344,
+      "totalSongsSung": 47,
+      "totalReactions": 468,
       "createdAt": "2026-10-03T14:58:22.562Z"
     }
   ],
   "songs": [
+    {
+      "id": "yt-test-e2e",
+      "title": "Evidencias E2E",
+      "artist": "Chitaozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-test-123",
+      "title": "Festa no Ape",
+      "artist": "Latino",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-test-1",
+      "title": "Evidências",
+      "artist": "Chitãozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "dQw4w9WgXcQ",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "song-test-1",
+      "title": "Garota de Ipanema",
+      "artist": "Tom Jobim",
+      "genre": "MPB",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-ZaJ5p5JkN_8",
+      "title": "Pitty   Equalize / VERSÃO KARAOKÊ #karaokê",
+      "artist": "Viguiba",
+      "genre": "Pop",
+      "duration": 232,
+      "durationFormatted": "3:52",
+      "youtubeId": "ZaJ5p5JkN_8",
+      "thumbnail": "https://i.ytimg.com/vi/ZaJ5p5JkN_8/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLB2bckV_i7XlkrzCMrBPcVQSPq6fg",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-3WLy3AblvmQ",
+      "title": "Creep",
+      "artist": "Radiohead",
+      "genre": "Pop",
+      "duration": 258,
+      "durationFormatted": "4:18",
+      "youtubeId": "3WLy3AblvmQ",
+      "thumbnail": "https://i.ytimg.com/vi/3WLy3AblvmQ/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDvJ9Y8ZvSkYev7GOCuxJ9m2K1nqw",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "test-1",
+      "title": "Evidencias",
+      "artist": "Chitaozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "abc123xyz",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-d_sQIBh01GQ",
+      "title": "Los Hermanos",
+      "artist": "ANNA JÚLIA",
+      "genre": "Pop",
+      "duration": 224,
+      "durationFormatted": "3:44",
+      "youtubeId": "d_sQIBh01GQ",
+      "thumbnail": "https://i.ytimg.com/vi/d_sQIBh01GQ/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBZM1206Cl7fNT9chxuCH0ir2js6A",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-tfhwXKd1W_o",
+      "title": "Evidências",
+      "artist": "Chitãozinho & Xororó",
+      "genre": "Sertanejo",
+      "duration": 279,
+      "durationFormatted": "4:39",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-MrfexlpmA0U",
+      "title": "Vida Vazia - Karaokê (Versão ao vivo)",
+      "artist": "Bruno e Marrone",
+      "genre": "Pop",
+      "duration": 231,
+      "durationFormatted": "3:51",
+      "youtubeId": "MrfexlpmA0U",
+      "thumbnail": "https://i.ytimg.com/vi/MrfexlpmA0U/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBWLogj5rNJxnroqRaTW__ZSKh70Q",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-5mzZwaIL7ME",
+      "title": "Ciclo da Vida (Português-BR)",
+      "artist": "Karaokê",
+      "genre": "Pop",
+      "duration": 260,
+      "durationFormatted": "4:20",
+      "youtubeId": "5mzZwaIL7ME",
+      "thumbnail": "https://i.ytimg.com/vi/5mzZwaIL7ME/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLB5O61Y-UStcoLyr-b9HQRxtnd_cg",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-test123",
+      "title": "Evidências",
+      "artist": "Chitãozinho & Xororó",
+      "genre": "Sertanejo",
+      "duration": 279,
+      "durationFormatted": "4:39",
+      "youtubeId": "tfhwXKd1W_o",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-jDrh1otswXo",
+      "title": "Súplica Cearense - O Rappa",
+      "artist": "Karaokê",
+      "genre": "Pop",
+      "duration": 373,
+      "durationFormatted": "6:13",
+      "youtubeId": "jDrh1otswXo",
+      "thumbnail": "https://i.ytimg.com/vi/jDrh1otswXo/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAsBRo90bxUbCxyNH893oYFXg2xEw",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-ZilmPiqSNlA",
+      "title": "O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure",
+      "artist": "O Rappa",
+      "genre": "Pop",
+      "duration": 239,
+      "durationFormatted": "3:59",
+      "youtubeId": "ZilmPiqSNlA",
+      "thumbnail": "https://i.ytimg.com/vi/ZilmPiqSNlA/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARgTIBMofzAP&rs=AOn4CLCI-mMrTxIMYF4IPEgpeyn0ZnFlMw",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-LbepZGVriJU",
+      "title": "O Rappa",
+      "artist": "ANJOS (PRA QUEM TEM FÉ)",
+      "genre": "Pop",
+      "duration": 422,
+      "durationFormatted": "7:02",
+      "youtubeId": "LbepZGVriJU",
+      "thumbnail": "https://i.ytimg.com/vi/LbepZGVriJU/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBtb8vZT_s4j12WsprWBNmIRkPiMw",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-7XzJ9vg47qw",
+      "title": "Without Me",
+      "artist": "Eminem",
+      "genre": "Pop",
+      "duration": 309,
+      "durationFormatted": "5:09",
+      "youtubeId": "7XzJ9vg47qw",
+      "thumbnail": "https://i.ytimg.com/vi/7XzJ9vg47qw/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDLXkpcJxqhl4xkONMDmLeYa6yejQ",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-C4n7ALodhuY",
+      "title": "Tarde de Outubro",
+      "artist": "CPM 22",
+      "genre": "Pop",
+      "duration": 140,
+      "durationFormatted": "2:20",
+      "youtubeId": "C4n7ALodhuY",
+      "thumbnail": "https://i.ytimg.com/vi/C4n7ALodhuY/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBKiyqRA4HWR1ShIbx3UkTO4FHzOA",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-EWYTNJJjuJo",
+      "title": "CPM 22",
+      "artist": "⭐ Dias Atrás (Pensava em Você, Não é Assim, Mas Olho Pra Trás)",
+      "genre": "Pop",
+      "duration": 235,
+      "durationFormatted": "3:55",
+      "youtubeId": "EWYTNJJjuJo",
+      "thumbnail": "https://i.ytimg.com/vi/EWYTNJJjuJo/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCZ4MpqHLLnD2GBIAMREvvu2ytJXw",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-qdH158hlLLU",
+      "title": "Hootie Frutti",
+      "artist": "KATSEYE",
+      "genre": "Pop",
+      "duration": 145,
+      "durationFormatted": "2:25",
+      "youtubeId": "qdH158hlLLU",
+      "thumbnail": "https://i.ytimg.com/vi/qdH158hlLLU/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLA8Z7qkzX1qUbqZtiWj4BS6iR0lPQ",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-ACtSlhqiSrg",
+      "title": "Ando Meio Desligado (Versão Karaokê)",
+      "artist": "Pato Fu",
+      "genre": "Pop",
+      "duration": 204,
+      "durationFormatted": "3:24",
+      "youtubeId": "ACtSlhqiSrg",
+      "thumbnail": "https://i.ytimg.com/vi/ACtSlhqiSrg/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAXnWYp-XfUlenhZ44mptoXXMj9GA",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
     {
       "id": "yt-L1hOZ3SyDXU",
       "title": "Milli Vanilli",
@@ -940,292 +1189,341 @@
   ],
   "queue": [
     {
-      "id": "q-1791040808104-p0m",
-      "songId": "yt-L1hOZ3SyDXU",
-      "songTitle": "Milli Vanilli",
-      "artist": "When I Die",
+      "id": "q-1792098773267-6sp",
+      "songId": "yt-test-123",
+      "songTitle": "Festa no Ape",
+      "artist": "Latino",
       "genre": "Pop",
-      "duration": 287,
-      "singerName": "Kol",
+      "duration": 240,
+      "singerName": "Celular Amigo",
       "pitchShift": 0,
-      "youtubeId": "L1hOZ3SyDXU",
-      "thumbnail": "https://i.ytimg.com/vi/L1hOZ3SyDXU/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCir8FufVq_O1qmG0iPaeg7RDsoqA",
       "status": "playing",
       "position": 1,
-      "addedAt": "2026-10-03T15:20:08.104Z",
+      "addedAt": "2026-10-15T21:12:53.267Z",
       "addedBy": "mobile",
       "estimatedWaitMinutes": 0
+    },
+    {
+      "id": "q-1792099030512-w83",
+      "songId": "yt-test-e2e",
+      "songTitle": "Evidencias E2E",
+      "artist": "Chitaozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Convidado #1A2B",
+      "pitchShift": 0,
+      "status": "waiting",
+      "position": 2,
+      "addedAt": "2026-10-15T21:17:10.512Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 4
+    },
+    {
+      "id": "q-1792187540760-jea",
+      "songId": "test-1",
+      "songTitle": "Evidencias",
+      "artist": "Chitaozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Carlos",
+      "pitchShift": 0,
+      "youtubeId": "abc123xyz",
+      "status": "waiting",
+      "position": 3,
+      "addedAt": "2026-10-16T21:52:20.760Z",
+      "addedBy": "operator",
+      "estimatedWaitMinutes": 8
     }
   ],
   "reactions": [
     {
-      "id": "reac-1791039847490-hxa",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791039847490,
-      "count": 1
-    },
-    {
-      "id": "reac-1791039850151-fzd",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Kol",
-      "timestamp": 1791039850151,
-      "count": 1
-    },
-    {
-      "id": "reac-1791039850322-u4g",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Kol",
-      "timestamp": 1791039850322,
-      "count": 1
-    },
-    {
-      "id": "reac-1791039850468-ar4",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Kol",
-      "timestamp": 1791039850468,
-      "count": 1
-    },
-    {
-      "id": "reac-1791039866816-hjs",
-      "type": "rocket",
-      "emoji": "🚀",
-      "senderName": "Kol",
-      "timestamp": 1791039866816,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040263411-4kd",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Kol",
-      "timestamp": 1791040263411,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040282409-2nc",
-      "type": "applause",
-      "emoji": "👏",
-      "senderName": "Kol",
-      "timestamp": 1791040282409,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040521275-7uc",
+      "id": "reac-1792098776457-4yd",
       "type": "fire",
       "emoji": "🔥",
-      "senderName": "Teste Plateia",
-      "timestamp": 1791040521275,
+      "senderName": "Celular Amigo",
+      "timestamp": 1792098776457,
       "count": 1
     },
     {
-      "id": "reac-1791040548305-0yp",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040548305,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040551892-p0t",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040551892,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040552039-mew",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040552039,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040552202-1s3",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040552202,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040552939-fkq",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Kol",
-      "timestamp": 1791040552939,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040796810-cjh",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040796810,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040822586-s4g",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Kol",
-      "timestamp": 1791040822586,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040833455-nge",
+      "id": "reac-1792099030538-k63",
       "type": "fire",
       "emoji": "🔥",
-      "senderName": "Kol",
-      "timestamp": 1791040833455,
+      "senderName": "Convidado #1A2B",
+      "timestamp": 1792099030538,
       "count": 1
     },
     {
-      "id": "reac-1791040907461-y1p",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040907461,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040919120-pne",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040919120,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040923912-c0f",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040923912,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040961023-4zg",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040961023,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040965472-ftg",
+      "id": "reac-1792187543785-oj6",
       "type": "fire",
       "emoji": "🔥",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040965472,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040984394-1n3",
-      "type": "rocket",
-      "emoji": "🚀",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040984394,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040996069-7qy",
-      "type": "applause",
-      "emoji": "👏",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040996069,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040996671-2zg",
-      "type": "applause",
-      "emoji": "👏",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040996671,
-      "count": 1
-    },
-    {
-      "id": "reac-1791040998651-4c5",
-      "type": "applause",
-      "emoji": "👏",
-      "senderName": "Operador DJ",
-      "timestamp": 1791040998651,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041000988-unf",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Operador DJ",
-      "timestamp": 1791041000988,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041002972-gwj",
-      "type": "laugh",
-      "emoji": "😂",
-      "senderName": "Operador DJ",
-      "timestamp": 1791041002972,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041003939-2mk",
-      "type": "star",
-      "emoji": "⭐",
-      "senderName": "Operador DJ",
-      "timestamp": 1791041003939,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041004884-qxt",
-      "type": "rocket",
-      "emoji": "🚀",
-      "senderName": "Operador DJ",
-      "timestamp": 1791041004884,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041017165-ida",
-      "type": "mic",
-      "emoji": "🎤",
-      "senderName": "Operador DJ",
-      "timestamp": 1791041017165,
-      "count": 1
-    },
-    {
-      "id": "reac-1791041026668-jw3",
-      "type": "heart",
-      "emoji": "❤️",
-      "senderName": "Celular do Kol",
-      "timestamp": 1791041026668,
-      "count": 1
-    },
-    {
-      "id": "reac-1791129182101-qbj",
-      "type": "fire",
-      "emoji": "🔥",
-      "senderName": "Convidado Mesa 1",
-      "timestamp": 1791129182101,
+      "senderName": "Maria Celular",
+      "timestamp": 1792187543785,
       "count": 1
     }
   ],
   "reactionCounts": {
-    "fire": 38,
-    "applause": 32,
-    "heart": 49,
-    "laugh": 24,
-    "mic": 20,
-    "star": 26,
-    "rocket": 19,
-    "total": 208
+    "fire": 3,
+    "applause": 0,
+    "heart": 0,
+    "laugh": 0,
+    "mic": 0,
+    "star": 0,
+    "rocket": 0,
+    "total": 3
   },
   "scores": [
+    {
+      "id": "sc-1792098490656",
+      "songTitle": "Evidências",
+      "artist": "Chitãozinho",
+      "singerName": "Cantor Celular",
+      "finalScore": 90,
+      "vocalScore": 89,
+      "energyScore": 93,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-15T21:08:10.656Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1792098490564",
+      "songTitle": "Evidências",
+      "artist": "Chitãozinho",
+      "singerName": "Cantor Celular",
+      "finalScore": 91,
+      "vocalScore": 93,
+      "energyScore": 89,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-15T21:08:10.564Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1792011928645",
+      "songTitle": "Evidências",
+      "artist": "Chitãozinho & Xororó",
+      "singerName": "Carlos Celular",
+      "finalScore": 91,
+      "vocalScore": 92,
+      "energyScore": 91,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-14T21:05:28.645Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814915005",
+      "songTitle": "Creep",
+      "artist": "Radiohead",
+      "singerName": "asrr",
+      "finalScore": 89,
+      "vocalScore": 89,
+      "energyScore": 89,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:21:55.005Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814228034",
+      "songTitle": "Evidencias",
+      "artist": "Chitaozinho",
+      "singerName": "Maria",
+      "finalScore": 89,
+      "vocalScore": 87,
+      "energyScore": 93,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:10:28.034Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814227903",
+      "songTitle": "Evidencias",
+      "artist": "Chitaozinho",
+      "singerName": "Maria",
+      "finalScore": 88,
+      "vocalScore": 86,
+      "energyScore": 93,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:10:27.903Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814227514",
+      "songTitle": "Evidencias",
+      "artist": "Chitaozinho",
+      "singerName": "Maria",
+      "finalScore": 92,
+      "vocalScore": 93,
+      "energyScore": 93,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:10:27.514Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814227386",
+      "songTitle": "Los Hermanos",
+      "artist": "ANNA JÚLIA",
+      "singerName": "sui",
+      "finalScore": 91,
+      "vocalScore": 92,
+      "energyScore": 92,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:10:27.386Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791814227265",
+      "songTitle": "Los Hermanos",
+      "artist": "ANNA JÚLIA",
+      "singerName": "sui",
+      "finalScore": 90,
+      "vocalScore": 89,
+      "energyScore": 92,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-12T14:10:27.265Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791409999623",
+      "songTitle": "Súplica Cearense - O Rappa",
+      "artist": "Karaokê",
+      "singerName": "Sophia",
+      "finalScore": 89,
+      "vocalScore": 87,
+      "energyScore": 92,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-07T21:53:19.623Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791409962967",
+      "songTitle": "Súplica Cearense - O Rappa",
+      "artist": "Karaokê",
+      "singerName": "Sophia",
+      "finalScore": 90,
+      "vocalScore": 89,
+      "energyScore": 92,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-07T21:52:42.967Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791246359100",
+      "songTitle": "O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure",
+      "artist": "O Rappa",
+      "singerName": "Papai",
+      "finalScore": 87,
+      "vocalScore": 90,
+      "energyScore": 91,
+      "crowdScore": 77,
+      "totalReactions": 9,
+      "mode": "microphone",
+      "performedAt": "2026-10-06T00:25:59.100Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791244219591",
+      "songTitle": "O Rappa",
+      "artist": "ANJOS (PRA QUEM TEM FÉ)",
+      "singerName": "Even",
+      "finalScore": 89,
+      "vocalScore": 92,
+      "energyScore": 90,
+      "crowdScore": 80,
+      "totalReactions": 251,
+      "mode": "microphone",
+      "performedAt": "2026-10-05T23:50:19.591Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791243542273",
+      "songTitle": "Without Me",
+      "artist": "Eminem",
+      "singerName": "atiniuo",
+      "finalScore": 92,
+      "vocalScore": 88,
+      "energyScore": 93,
+      "crowdScore": 98,
+      "totalReactions": 238,
+      "mode": "microphone",
+      "performedAt": "2026-10-05T23:39:02.273Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791136429431",
+      "songTitle": "Tarde de Outubro",
+      "artist": "CPM 22",
+      "singerName": "ADRIANO JOSE DA SILVA",
+      "finalScore": 92,
+      "vocalScore": 88,
+      "energyScore": 92,
+      "crowdScore": 98,
+      "totalReactions": 221,
+      "mode": "microphone",
+      "performedAt": "2026-10-04T17:53:49.431Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791135598657",
+      "songTitle": "Ando Meio Desligado (Versão Karaokê)",
+      "artist": "Pato Fu",
+      "singerName": "Even",
+      "finalScore": 100,
+      "vocalScore": 95,
+      "energyScore": 97,
+      "crowdScore": 100,
+      "totalReactions": 221,
+      "mode": "auto",
+      "performedAt": "2026-10-04T17:39:58.657Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791135383165",
+      "songTitle": "Ando Meio Desligado (Versão Karaokê)",
+      "artist": "Pato Fu",
+      "singerName": "Even",
+      "finalScore": 100,
+      "vocalScore": 91,
+      "energyScore": 93,
+      "crowdScore": 100,
+      "totalReactions": 221,
+      "mode": "auto",
+      "performedAt": "2026-10-04T17:36:23.165Z",
+      "eventId": "evt-sabado"
+    },
+    {
+      "id": "sc-1791129555402",
+      "songTitle": "Milli Vanilli",
+      "artist": "When I Die",
+      "singerName": "Kol",
+      "finalScore": 100,
+      "vocalScore": 95,
+      "energyScore": 96,
+      "crowdScore": 100,
+      "totalReactions": 217,
+      "mode": "auto",
+      "performedAt": "2026-10-04T15:59:15.402Z",
+      "eventId": "evt-sabado"
+    },
     {
       "id": "sc-1791040810845",
       "songTitle": "Blame It on the Rain",
@@ -1375,9 +1673,13 @@
     "backgroundStyle": "abstract",
     "scoringMode": "auto",
     "photoCaptureEnabled": true,
+    "customQrUrl": "",
+    "customQrImage": "",
+    "showQrDuringSongs": true,
     "photoCountdownSeconds": 5,
     "autoDjEnabled": false,
     "intermissionSeconds": 8,
+    "countdownSeconds": 20,
     "publicScreenWatermark": true,
     "shortcuts": {
       "playPause": "Space",
@@ -1393,8 +1695,8 @@
     {
       "id": "prata",
       "name": "PACOTE PRATA",
-      "price": 37,
-      "priceFormatted": "R$ 37,00",
+      "price": 10,
+      "priceFormatted": "R$ 10,00",
       "description": "Ideal para festas caseiras e pequenas reuniões.",
       "features": [
         "Programa Karaokê 5.0 Completo",
@@ -1412,8 +1714,8 @@
     {
       "id": "ouro",
       "name": "PACOTE OURO",
-      "price": 57,
-      "priceFormatted": "R$ 57,00",
+      "price": 15,
+      "priceFormatted": "R$ 15,00",
       "badge": "MAIS ESCOLHIDO",
       "popular": true,
       "description": "Para bares, pubs e operadores de eventos frequentes.",
@@ -1431,8 +1733,8 @@
     {
       "id": "diamante",
       "name": "PACOTE DIAMANTE",
-      "price": 77,
-      "priceFormatted": "R$ 77,00",
+      "price": 30,
+      "priceFormatted": "R$ 30,00",
       "badge": "PROFISSIONAL",
       "description": "A solução definitiva para grandes eventos, DJs e redes de bares.",
       "features": [
@@ -1460,154 +1762,604 @@
   ],
   "logs": [
     {
-      "id": "log-1791040816239-bhn6",
-      "timestamp": "2026-10-03T15:20:16.240Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791040789183-1n0"
-    },
-    {
-      "id": "log-1791040810845-byjt",
-      "timestamp": "2026-10-03T15:20:10.845Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Kol (Blame It on the Rain)"
-    },
-    {
-      "id": "log-1791040808104-3di1",
-      "timestamp": "2026-10-03T15:20:08.104Z",
+      "id": "log-1792187540761-d382",
+      "timestamp": "2026-10-16T21:52:20.761Z",
       "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Milli Vanilli para Kol"
+      "details": "Adicionado à fila: Evidencias para Carlos"
     },
     {
-      "id": "log-1791040808104-1ld8",
-      "timestamp": "2026-10-03T15:20:08.104Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Milli Vanilli - When I Die"
-    },
-    {
-      "id": "log-1791040796468-wgov",
-      "timestamp": "2026-10-03T15:19:56.468Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791040739300-z3j"
-    },
-    {
-      "id": "log-1791040790977-u5lv",
-      "timestamp": "2026-10-03T15:19:50.977Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Kol (Girl You Know It's True)"
-    },
-    {
-      "id": "log-1791040789183-xt4n",
-      "timestamp": "2026-10-03T15:19:49.183Z",
+      "id": "log-1792099030512-tu9m",
+      "timestamp": "2026-10-15T21:17:10.512Z",
       "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Blame It on the Rain para Kol"
+      "details": "Adicionado à fila: Evidencias E2E para Convidado #1A2B"
     },
     {
-      "id": "log-1791040789182-ucen",
-      "timestamp": "2026-10-03T15:19:49.182Z",
+      "id": "log-1792099030511-gm4c",
+      "timestamp": "2026-10-15T21:17:10.511Z",
       "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Blame It on the Rain - Milli Vanilli"
+      "details": "Nova música no acervo: Evidencias E2E - Chitaozinho"
     },
     {
-      "id": "log-1791040746970-5ac9",
-      "timestamp": "2026-10-03T15:19:06.970Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791040628265-2p7"
-    },
-    {
-      "id": "log-1791040741459-pwuo",
-      "timestamp": "2026-10-03T15:19:01.459Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Kol (I'm Gonna Miss You)"
-    },
-    {
-      "id": "log-1791040739300-s7eg",
-      "timestamp": "2026-10-03T15:18:59.300Z",
+      "id": "log-1792098773267-xriy",
+      "timestamp": "2026-10-15T21:12:53.267Z",
       "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Girl You Know It's True para Kol"
+      "details": "Adicionado à fila: Festa no Ape para Celular Amigo"
     },
     {
-      "id": "log-1791040739299-zs68",
-      "timestamp": "2026-10-03T15:18:59.299Z",
+      "id": "log-1792098773266-i7x9",
+      "timestamp": "2026-10-15T21:12:53.266Z",
       "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Girl You Know It's True - Milli Vanilli"
+      "details": "Nova música no acervo: Festa no Ape - Latino"
     },
     {
-      "id": "log-1791040628266-zd3i",
-      "timestamp": "2026-10-03T15:17:08.266Z",
+      "id": "log-1792098490656-n8ex",
+      "timestamp": "2026-10-15T21:08:10.656Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 90 para Cantor Celular (Evidências)"
+    },
+    {
+      "id": "log-1792098490564-a9ha",
+      "timestamp": "2026-10-15T21:08:10.564Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 91 para Cantor Celular (Evidências)"
+    },
+    {
+      "id": "log-1792098490464-aheh",
+      "timestamp": "2026-10-15T21:08:10.464Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792012818516-evz"
+    },
+    {
+      "id": "log-1792098490423-vfq8",
+      "timestamp": "2026-10-15T21:08:10.423Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792012818516-evz"
+    },
+    {
+      "id": "log-1792012818517-ma2n",
+      "timestamp": "2026-10-14T21:20:18.517Z",
       "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: I'm Gonna Miss You para Kol"
+      "details": "Adicionado à fila: Evidências para Cantor Celular"
     },
     {
-      "id": "log-1791040628265-4ein",
-      "timestamp": "2026-10-03T15:17:08.265Z",
+      "id": "log-1792012818515-eppn",
+      "timestamp": "2026-10-14T21:20:18.515Z",
       "action": "SONG_ADDED",
-      "details": "Nova música no acervo: I'm Gonna Miss You - Milli Vanilli"
+      "details": "Nova música no acervo: Evidências - Chitãozinho"
     },
     {
-      "id": "log-1791040565986-gndp",
-      "timestamp": "2026-10-03T15:16:05.986Z",
+      "id": "log-1792012007372-ftff",
+      "timestamp": "2026-10-14T21:06:47.372Z",
       "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791039788106-l7n"
+      "details": "Item removido da fila: q-1791927413050-658"
     },
     {
-      "id": "log-1791040560485-t5vx",
-      "timestamp": "2026-10-03T15:16:00.485Z",
+      "id": "log-1792011928645-rkl5",
+      "timestamp": "2026-10-14T21:05:28.645Z",
       "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Kol (CPM 22  (Cover))"
+      "details": "Nota registrada: 91 para Carlos Celular (Evidências)"
     },
     {
-      "id": "log-1791040230080-6j76",
-      "timestamp": "2026-10-03T15:10:30.080Z",
+      "id": "log-1792011928495-gwm3",
+      "timestamp": "2026-10-14T21:05:28.495Z",
       "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: queue-3"
+      "details": "Item removido da fila: q-1791926969124-fm3"
     },
     {
-      "id": "log-1791040228994-nmcf",
-      "timestamp": "2026-10-03T15:10:28.994Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Carlos Eduardo (Tempo Perdido)"
-    },
-    {
-      "id": "log-1791040221782-oktf",
-      "timestamp": "2026-10-03T15:10:21.782Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: queue-2"
-    },
-    {
-      "id": "log-1791040218639-koc3",
-      "timestamp": "2026-10-03T15:10:18.639Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Mariana Costa (Cheia de Manias)"
-    },
-    {
-      "id": "log-1791040206201-rj1d",
-      "timestamp": "2026-10-03T15:10:06.201Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Mariana Costa (Cheia de Manias)"
-    },
-    {
-      "id": "log-1791040027003-fjfu",
-      "timestamp": "2026-10-03T15:07:07.003Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: queue-1"
-    },
-    {
-      "id": "log-1791039788106-7yyy",
-      "timestamp": "2026-10-03T15:03:08.106Z",
+      "id": "log-1791927413050-hkde",
+      "timestamp": "2026-10-13T21:36:53.050Z",
       "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: CPM 22  (Cover) para Kol"
+      "details": "Adicionado à fila: Garota de Ipanema para Cantor Celular"
     },
     {
-      "id": "log-1791039788105-v440",
-      "timestamp": "2026-10-03T15:03:08.105Z",
+      "id": "log-1791927413049-1yjz",
+      "timestamp": "2026-10-13T21:36:53.049Z",
       "action": "SONG_ADDED",
-      "details": "Nova música no acervo: CPM 22  (Cover) - 🔥 Um Minuto Para o Fim do Mundo"
+      "details": "Nova música no acervo: Garota de Ipanema - Tom Jobim"
     },
     {
-      "id": "log-1",
-      "timestamp": "2026-10-03T14:58:22.562Z",
-      "action": "SYSTEM_STARTUP",
-      "details": "KARAOKÊ 5.0 iniciado com sucesso com persistência ativa."
+      "id": "log-1791926969124-pcd2",
+      "timestamp": "2026-10-13T21:29:29.124Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Carlos Celular"
+    },
+    {
+      "id": "log-1791926304480-ricp",
+      "timestamp": "2026-10-13T21:18:24.480Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791815097148-vwx"
+    },
+    {
+      "id": "log-1791926302897-qadc",
+      "timestamp": "2026-10-13T21:18:22.897Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791814907591-qlb"
+    },
+    {
+      "id": "log-1791815097148-fmez",
+      "timestamp": "2026-10-12T14:24:57.148Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Joao"
+    },
+    {
+      "id": "log-1791814915005-v355",
+      "timestamp": "2026-10-12T14:21:55.005Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 89 para asrr (Creep)"
+    },
+    {
+      "id": "log-1791814914839-hkfz",
+      "timestamp": "2026-10-12T14:21:54.839Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791814890439-vgp"
+    },
+    {
+      "id": "log-1791814907591-uz95",
+      "timestamp": "2026-10-12T14:21:47.591Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Pitty   Equalize / VERSÃO KARAOKÊ #karaokê para asd"
+    },
+    {
+      "id": "log-1791814907591-9tn1",
+      "timestamp": "2026-10-12T14:21:47.591Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Pitty   Equalize / VERSÃO KARAOKÊ #karaokê - Viguiba"
+    },
+    {
+      "id": "log-1791814890439-34px",
+      "timestamp": "2026-10-12T14:21:30.439Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Creep para asrr"
+    },
+    {
+      "id": "log-1791814890438-ztiy",
+      "timestamp": "2026-10-12T14:21:30.438Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Creep - Radiohead"
+    },
+    {
+      "id": "log-1791814228034-xxtd",
+      "timestamp": "2026-10-12T14:10:28.034Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 89 para Maria (Evidencias)"
+    },
+    {
+      "id": "log-1791814227903-koxi",
+      "timestamp": "2026-10-12T14:10:27.903Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 88 para Maria (Evidencias)"
+    },
+    {
+      "id": "log-1791814227514-b6yw",
+      "timestamp": "2026-10-12T14:10:27.514Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 92 para Maria (Evidencias)"
+    },
+    {
+      "id": "log-1791814227386-d74s",
+      "timestamp": "2026-10-12T14:10:27.386Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 91 para sui (Los Hermanos)"
+    },
+    {
+      "id": "log-1791814227265-msdg",
+      "timestamp": "2026-10-12T14:10:27.265Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 90 para sui (Los Hermanos)"
+    },
+    {
+      "id": "log-1791814227117-wf9m",
+      "timestamp": "2026-10-12T14:10:27.117Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791495536291-ytb"
+    },
+    {
+      "id": "log-1791814227115-afyp",
+      "timestamp": "2026-10-12T14:10:27.115Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791495536291-ytb"
+    },
+    {
+      "id": "log-1791814227109-3pgu",
+      "timestamp": "2026-10-12T14:10:27.109Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791495536291-ytb"
+    },
+    {
+      "id": "log-1791814227090-ws52",
+      "timestamp": "2026-10-12T14:10:27.090Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791495444546-bqu"
+    },
+    {
+      "id": "log-1791814227085-ijee",
+      "timestamp": "2026-10-12T14:10:27.085Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791495444546-bqu"
+    },
+    {
+      "id": "log-1791495536291-3qx3",
+      "timestamp": "2026-10-08T21:38:56.291Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidencias para Maria"
+    },
+    {
+      "id": "log-1791495536290-kvyf",
+      "timestamp": "2026-10-08T21:38:56.290Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Evidencias - Chitaozinho"
+    },
+    {
+      "id": "log-1791495444546-bczn",
+      "timestamp": "2026-10-08T21:37:24.546Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Los Hermanos para sui"
+    },
+    {
+      "id": "log-1791495444545-umxq",
+      "timestamp": "2026-10-08T21:37:24.545Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Los Hermanos - ANNA JÚLIA"
+    },
+    {
+      "id": "log-1791495258178-pff5",
+      "timestamp": "2026-10-08T21:34:18.178Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409682902-d4y"
+    },
+    {
+      "id": "log-1791410119664-livg",
+      "timestamp": "2026-10-07T21:55:19.664Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-test-dedup-1"
+    },
+    {
+      "id": "log-1791410119638-dfv0",
+      "timestamp": "2026-10-07T21:55:19.638Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Rodrigo"
+    },
+    {
+      "id": "log-1791410119637-b5bm",
+      "timestamp": "2026-10-07T21:55:19.637Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Evidências - Chitãozinho & Xororó"
+    },
+    {
+      "id": "log-1791410004989-2op5",
+      "timestamp": "2026-10-07T21:53:24.989Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409673056-1zz"
+    },
+    {
+      "id": "log-1791409999623-amh8",
+      "timestamp": "2026-10-07T21:53:19.623Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 89 para Sophia (Súplica Cearense - O Rappa)"
+    },
+    {
+      "id": "log-1791409968279-jvjb",
+      "timestamp": "2026-10-07T21:52:48.279Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409673036-t3s"
+    },
+    {
+      "id": "log-1791409962967-2t91",
+      "timestamp": "2026-10-07T21:52:42.967Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 90 para Sophia (Súplica Cearense - O Rappa)"
+    },
+    {
+      "id": "log-1791409734664-nres",
+      "timestamp": "2026-10-07T21:48:54.664Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409682907-spl"
+    },
+    {
+      "id": "log-1791409682907-helo",
+      "timestamp": "2026-10-07T21:48:02.907Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Vida Vazia - Karaokê (Versão ao vivo) para Kol"
+    },
+    {
+      "id": "log-1791409682902-m9kd",
+      "timestamp": "2026-10-07T21:48:02.902Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Vida Vazia - Karaokê (Versão ao vivo) para Kol"
+    },
+    {
+      "id": "log-1791409682902-yqbv",
+      "timestamp": "2026-10-07T21:48:02.902Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Vida Vazia - Karaokê (Versão ao vivo) - Bruno e Marrone"
+    },
+    {
+      "id": "log-1791409673056-stiy",
+      "timestamp": "2026-10-07T21:47:53.056Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Súplica Cearense - O Rappa para Sophia"
+    },
+    {
+      "id": "log-1791409673036-x9q4",
+      "timestamp": "2026-10-07T21:47:53.036Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Súplica Cearense - O Rappa para Sophia"
+    },
+    {
+      "id": "log-1791409638298-arts",
+      "timestamp": "2026-10-07T21:47:18.298Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409521931-iy4"
+    },
+    {
+      "id": "log-1791409636345-hh68",
+      "timestamp": "2026-10-07T21:47:16.345Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409595739-yfd"
+    },
+    {
+      "id": "log-1791409621288-8rwb",
+      "timestamp": "2026-10-07T21:47:01.288Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791409595742-rw2"
+    },
+    {
+      "id": "log-1791409595742-iv6x",
+      "timestamp": "2026-10-07T21:46:35.742Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Ciclo da Vida (Português-BR) para Sophia"
+    },
+    {
+      "id": "log-1791409595739-3kvu",
+      "timestamp": "2026-10-07T21:46:35.739Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Ciclo da Vida (Português-BR) para Sophia"
+    },
+    {
+      "id": "log-1791409595738-ptqq",
+      "timestamp": "2026-10-07T21:46:35.738Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Ciclo da Vida (Português-BR) - Karaokê"
+    },
+    {
+      "id": "log-1791409521931-sfkt",
+      "timestamp": "2026-10-07T21:45:21.931Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Hootie Frutti para Sophia"
+    },
+    {
+      "id": "log-1791408807061-w0vs",
+      "timestamp": "2026-10-07T21:33:27.061Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791245165447-n0l"
+    },
+    {
+      "id": "log-1791408805588-1b8g",
+      "timestamp": "2026-10-07T21:33:25.588Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791408427987-6q4"
+    },
+    {
+      "id": "log-1791408805548-atbw",
+      "timestamp": "2026-10-07T21:33:25.548Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791408427987-6q4"
+    },
+    {
+      "id": "log-1791408427987-xogr",
+      "timestamp": "2026-10-07T21:27:07.987Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Marcos Mesa 5"
+    },
+    {
+      "id": "log-1791408427987-yawa",
+      "timestamp": "2026-10-07T21:27:07.987Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Evidências - Chitãozinho & Xororó"
+    },
+    {
+      "id": "log-1791246364457-xfbb",
+      "timestamp": "2026-10-06T00:26:04.457Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791244965074-nh4"
+    },
+    {
+      "id": "log-1791246359100-6k36",
+      "timestamp": "2026-10-06T00:25:59.100Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 87 para Papai (O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure)"
+    },
+    {
+      "id": "log-1791245165447-99xq",
+      "timestamp": "2026-10-06T00:06:05.447Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Súplica Cearense - O Rappa para Lila"
+    },
+    {
+      "id": "log-1791245165446-j6j3",
+      "timestamp": "2026-10-06T00:06:05.446Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Súplica Cearense - O Rappa - Karaokê"
+    },
+    {
+      "id": "log-1791244965074-5xox",
+      "timestamp": "2026-10-06T00:02:45.074Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure para Papai"
+    },
+    {
+      "id": "log-1791244965073-8i66",
+      "timestamp": "2026-10-06T00:02:45.073Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure - O Rappa"
+    },
+    {
+      "id": "log-1791244224953-5h72",
+      "timestamp": "2026-10-05T23:50:24.953Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791243750648-pdq"
+    },
+    {
+      "id": "log-1791244219592-1y2i",
+      "timestamp": "2026-10-05T23:50:19.592Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 89 para Even (O Rappa)"
+    },
+    {
+      "id": "log-1791243750649-9zrv",
+      "timestamp": "2026-10-05T23:42:30.649Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: O Rappa para Even"
+    },
+    {
+      "id": "log-1791243750648-7ejs",
+      "timestamp": "2026-10-05T23:42:30.648Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: O Rappa - ANJOS (PRA QUEM TEM FÉ)"
+    },
+    {
+      "id": "log-1791243547631-x9j5",
+      "timestamp": "2026-10-05T23:39:07.631Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791243381069-d58"
+    },
+    {
+      "id": "log-1791243542273-hxoi",
+      "timestamp": "2026-10-05T23:39:02.273Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 92 para atiniuo (Without Me)"
+    },
+    {
+      "id": "log-1791243381069-oxuz",
+      "timestamp": "2026-10-05T23:36:21.069Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Without Me para atiniuo"
+    },
+    {
+      "id": "log-1791243381069-eh8n",
+      "timestamp": "2026-10-05T23:36:21.069Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Without Me - Eminem"
+    },
+    {
+      "id": "log-1791139479461-blr7",
+      "timestamp": "2026-10-04T18:44:39.461Z",
+      "action": "SETTINGS_UPDATED",
+      "details": "Configurações do sistema atualizadas"
+    },
+    {
+      "id": "log-1791137039210-v65y",
+      "timestamp": "2026-10-04T18:03:59.210Z",
+      "action": "SETTINGS_UPDATED",
+      "details": "Configurações do sistema atualizadas"
+    },
+    {
+      "id": "log-1791136434784-7cvv",
+      "timestamp": "2026-10-04T17:53:54.784Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791136314640-zjl"
+    },
+    {
+      "id": "log-1791136429432-4uje",
+      "timestamp": "2026-10-04T17:53:49.432Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 92 para ADRIANO JOSE DA SILVA (Tarde de Outubro)"
+    },
+    {
+      "id": "log-1791136327126-kogk",
+      "timestamp": "2026-10-04T17:52:07.126Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791136284480-n3y"
+    },
+    {
+      "id": "log-1791136314640-z5ex",
+      "timestamp": "2026-10-04T17:51:54.640Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Tarde de Outubro para ADRIANO JOSE DA SILVA"
+    },
+    {
+      "id": "log-1791136314640-dgvp",
+      "timestamp": "2026-10-04T17:51:54.640Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Tarde de Outubro - CPM 22"
+    },
+    {
+      "id": "log-1791136284480-luu8",
+      "timestamp": "2026-10-04T17:51:24.480Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: CPM 22 para ada"
+    },
+    {
+      "id": "log-1791136268942-vw13",
+      "timestamp": "2026-10-04T17:51:08.942Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791136248761-zo9"
+    },
+    {
+      "id": "log-1791136253470-4ia0",
+      "timestamp": "2026-10-04T17:50:53.470Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791136220242-pfm"
+    },
+    {
+      "id": "log-1791136248761-0n1h",
+      "timestamp": "2026-10-04T17:50:48.761Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: CPM 22 para add"
+    },
+    {
+      "id": "log-1791136248760-m7bx",
+      "timestamp": "2026-10-04T17:50:48.760Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: CPM 22 - ⭐ Dias Atrás (Pensava em Você, Não é Assim, Mas Olho Pra Trás)"
+    },
+    {
+      "id": "log-1791136220242-z171",
+      "timestamp": "2026-10-04T17:50:20.242Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Hootie Frutti para dad"
+    },
+    {
+      "id": "log-1791136220241-qqee",
+      "timestamp": "2026-10-04T17:50:20.241Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Hootie Frutti - KATSEYE"
+    },
+    {
+      "id": "log-1791135604156-0gkm",
+      "timestamp": "2026-10-04T17:40:04.156Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791129507188-i73"
+    },
+    {
+      "id": "log-1791135598657-lwjb",
+      "timestamp": "2026-10-04T17:39:58.657Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 100 para Even (Ando Meio Desligado (Versão Karaokê))"
+    },
+    {
+      "id": "log-1791135388646-xuy0",
+      "timestamp": "2026-10-04T17:36:28.646Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791129401803-4m9"
+    },
+    {
+      "id": "log-1791135383165-tzdl",
+      "timestamp": "2026-10-04T17:36:23.165Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 100 para Even (Ando Meio Desligado (Versão Karaokê))"
+    },
+    {
+      "id": "log-1791129560907-zir0",
+      "timestamp": "2026-10-04T15:59:20.907Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1791040808104-p0m"
+    },
+    {
+      "id": "log-1791129555402-iedv",
+      "timestamp": "2026-10-04T15:59:15.402Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 100 para Kol (Milli Vanilli)"
     }
   ]
 }

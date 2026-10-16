@@ -122,7 +122,7 @@ export const QueueManager: React.FC<QueueManagerProps> = ({
 
             return (
               <div
-                key={item.id}
+                key={`${item.id}-${index}`}
                 className={`p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 ${
                   isPlaying
                     ? 'bg-cyan-950/30 border-cyan-500/60 shadow-lg shadow-cyan-950/20'

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
+import officialQrCodeImage from '../assets/images/QRCode_Facil.png';
 import {
   Mic2,
   Flame,
@@ -12,11 +13,17 @@ import {
   ArrowRight,
   ArrowLeft,
   Tv,
-  Youtube
+  Youtube,
+  Smartphone,
+  QrCode as QrIcon,
+  Star
 } from 'lucide-react';
-import { QueueItem, Song, LiveReaction, SystemSettings, KaraokeEvent } from '../types';
+import { QueueItem, Song, LiveReaction, SystemSettings, KaraokeEvent, VocalMetrics } from '../types';
 import { VideoReactionsRightRail } from './VideoReactionsRightRail';
+import { VocalScoreLiveMeter } from './VocalScoreLiveMeter';
+import { audioEngine } from '../services/audioEngine';
 import { api } from '../services/api';
+import { cloudSync } from '../services/cloudSync';
 
 interface PublicScreenProps {
   currentQueueItem: QueueItem | null;
@@ -28,6 +35,7 @@ interface PublicScreenProps {
   isPlaying: boolean;
   isIntermission: boolean;
   intermissionCountdown: number;
+  nextSingerItem?: QueueItem | null;
   showingScore: boolean;
   lastScoreData: {
     singerName: string;
@@ -43,6 +51,8 @@ interface PublicScreenProps {
   event: KaraokeEvent | null;
   onExitFullscreen?: () => void;
   onBack?: () => void;
+  onSongEnded?: () => void;
+  onOpenGuestMode?: () => void;
 }
 
 export const PublicScreen: React.FC<PublicScreenProps> = ({
@@ -55,32 +65,672 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   isPlaying,
   isIntermission,
   intermissionCountdown,
+  nextSingerItem,
   showingScore,
   lastScoreData,
   reactions,
   settings,
   event,
-  onBack
+  onBack,
+  onSongEnded,
+  onOpenGuestMode
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [customQrImage, setCustomQrImage] = useState<string>(() => {
+    return localStorage.getItem('karaoke50_custom_qr_image') || '';
+  });
+  const [showQrDuringSongs, setShowQrDuringSongs] = useState<boolean>(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const [localIntermission, setLocalIntermission] = useState<boolean>(() => {
+    if (isIntermission) return true;
+    try {
+      const cached = localStorage.getItem('karaoke50_playback_sync');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (typeof parsed.isIntermission === 'boolean') return parsed.isIntermission;
+        if (parsed.isPlaying && parsed.currentTime > 5) return false;
+      }
+    } catch {}
+    // As requested: when opening public TV screen (?mode=public), always open 20s countdown before music starts
+    return true;
+  });
+  const [localCountdown, setLocalCountdown] = useState<number>(() => {
+    if (typeof intermissionCountdown === 'number' && intermissionCountdown > 0) return intermissionCountdown;
+    try {
+      const cached = localStorage.getItem('karaoke50_playback_sync');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (typeof parsed.intermissionCountdown === 'number' && parsed.intermissionCountdown > 0) return parsed.intermissionCountdown;
+      }
+    } catch {}
+    return 20;
+  });
+  const [localItem, setLocalItem] = useState<QueueItem | null>(currentQueueItem);
+  const [localIsPlaying, setLocalIsPlaying] = useState<boolean>(isPlaying);
+  const [localPlaybackTime, setLocalPlaybackTime] = useState<number>(currentTime);
+  const [localDuration, setLocalDuration] = useState<number>(duration);
+  const [localPitchShift, setLocalPitchShift] = useState<number>(pitchShift);
+  const [localUpcomingSinger, setLocalUpcomingSinger] = useState<{
+    singerName: string;
+    songTitle: string;
+    artist?: string;
+    pitchShift?: number;
+  } | null>(null);
+
+  const [localQueueItems, setLocalQueueItems] = useState<QueueItem[]>(nextQueueItems);
+  const [mobileSongAlert, setMobileSongAlert] = useState<{ singer: string; title: string } | null>(null);
+  const [liveReactionsTotal, setLiveReactionsTotal] = useState<number>(reactions.length);
+
+  useEffect(() => { setLocalQueueItems(nextQueueItems); }, [nextQueueItems]);
+  useEffect(() => { setLiveReactionsTotal(reactions.length); }, [reactions.length]);
+
+  const effectiveNextQueue = localQueueItems.length > 0 ? localQueueItems : nextQueueItems;
+
+  useEffect(() => { setLocalIntermission(isIntermission); }, [isIntermission]);
+  useEffect(() => {
+    if (typeof intermissionCountdown === 'number') {
+      setLocalCountdown(intermissionCountdown);
+    }
+  }, [intermissionCountdown]);
+  useEffect(() => { if (currentQueueItem) setLocalItem(currentQueueItem); }, [currentQueueItem]);
+  useEffect(() => { setLocalIsPlaying(isPlaying); }, [isPlaying]);
+  useEffect(() => { setLocalPlaybackTime(currentTime); }, [currentTime]);
+  useEffect(() => { setLocalDuration(duration); }, [duration]);
+  useEffect(() => { setLocalPitchShift(pitchShift); }, [pitchShift]);
+
+  const effectiveIsIntermission = isIntermission || localIntermission;
+  const effectiveCountdown = typeof localCountdown === 'number' && localIntermission ? localCountdown : (intermissionCountdown ?? 20);
+  const activeItem = currentQueueItem || localItem;
+  const activeIsPlaying = isPlaying || localIsPlaying;
+  const activeTime = typeof localPlaybackTime === 'number' && localPlaybackTime > 0 ? localPlaybackTime : currentTime;
+  const activeDuration = localDuration || duration || activeItem?.duration || 210;
+  const activePitchShift = localPitchShift !== undefined ? localPitchShift : pitchShift;
+
+  // Local autonomous ticker: guarantees the 20-second countdown runs and ends at 0 before starting music
+  useEffect(() => {
+    if (!effectiveIsIntermission) return;
+    if (effectiveCountdown <= 0) {
+      setLocalIntermission(false);
+      setLocalIsPlaying(true);
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setLocalCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setLocalIntermission(false);
+          setLocalIsPlaying(true);
+          try {
+            if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+              const ch = new BroadcastChannel('karaoke50_channel');
+              ch.postMessage({ type: 'INTERMISSION_ENDED' });
+              ch.close();
+            }
+            cloudSync.publish('INTERMISSION_ENDED', {});
+          } catch {}
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [effectiveIsIntermission, effectiveCountdown <= 0]);
+
+  const getSharedCloudUrl = () => {
+    if (typeof window !== 'undefined' && window.location.origin) {
+      return window.location.origin.replace('ais-dev-', 'ais-pre-');
+    }
+    return 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  };
+
+  const publicSharedCloudUrl = getSharedCloudUrl();
 
   const [publicBaseUrl, setPublicBaseUrl] = useState(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    if (origin && !origin.includes('localhost') && !origin.includes('127.0.0.1')) return origin;
-    return 'https://ais-dev-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+    return publicSharedCloudUrl;
   });
 
   useEffect(() => {
+    // 1. Check local storage first
+    const stored = localStorage.getItem('karaoke50_preferred_qr_url');
+    const storedImg = localStorage.getItem('karaoke50_custom_qr_image');
+    if (storedImg && !storedImg.includes('qrcode_facil.png')) {
+      setCustomQrImage(storedImg);
+    }
+    if (stored && !stored.includes('192.168.') && !stored.includes('localhost')) {
+      setPublicBaseUrl(stored.replace('ais-dev-', 'ais-pre-'));
+    }
+
     api.getNetworkInfo().then((info) => {
-      if (info?.recommendedUrl) {
-        setPublicBaseUrl(info.recommendedUrl);
+      if (info?.customQrImage && !info.customQrImage.includes('qrcode_facil.png')) {
+        setCustomQrImage(info.customQrImage);
+      } else {
+        setCustomQrImage('');
       }
+      if (info?.showQrDuringSongs !== undefined) {
+        setShowQrDuringSongs(info.showQrDuringSongs);
+      }
+      const rawUrl = info?.customUrl || stored || info?.recommendedUrl || publicSharedCloudUrl;
+      const cleanUrl = rawUrl.replace('ais-dev-', 'ais-pre-');
+      setPublicBaseUrl(cleanUrl);
     });
+
+    // Listen to real-time QR code URL updates from Operator
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      const ch = new BroadcastChannel('karaoke50_channel');
+      ch.onmessage = (e) => {
+        if (e.data?.type === 'QR_URL_UPDATED' && e.data?.data?.url) {
+          setPublicBaseUrl(e.data.data.url);
+        } else if (e.data?.type === 'QR_CONFIG_UPDATED') {
+          if (e.data.data.url) setPublicBaseUrl(e.data.data.url);
+          if (e.data.data.image !== undefined) setCustomQrImage(e.data.data.image);
+          if (e.data.data.showQrDuringSongs !== undefined) setShowQrDuringSongs(e.data.data.showQrDuringSongs);
+        } else if (e.data?.type === 'SETTINGS_UPDATED') {
+          if (e.data.data?.customQrUrl) setPublicBaseUrl(e.data.data.customQrUrl);
+          if (e.data.data?.customQrImage !== undefined) setCustomQrImage(e.data.data.customQrImage);
+          if (e.data.data?.showQrDuringSongs !== undefined) setShowQrDuringSongs(e.data.data.showQrDuringSongs);
+        } else if (e.data?.type === 'PING_PUBLIC_SCREEN') {
+          try {
+            const now = Date.now();
+            localStorage.setItem('karaoke50_public_screen_active', now.toString());
+            ch.postMessage({ type: 'PUBLIC_SCREEN_HEARTBEAT', data: { timestamp: now } });
+          } catch {}
+        }
+      };
+      return () => ch.close();
+    }
   }, []);
 
+  // Announce active presence of Monitor 2 (Tela Pública) so Operator Dashboard silences duplicate audio
+  useEffect(() => {
+    const notifyPresence = () => {
+      const now = Date.now();
+      try {
+        localStorage.setItem('karaoke50_public_screen_active', now.toString());
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const ch = new BroadcastChannel('karaoke50_channel');
+          ch.postMessage({ type: 'PUBLIC_SCREEN_HEARTBEAT', data: { timestamp: now } });
+          ch.close();
+        }
+        cloudSync.publish('PUBLIC_SCREEN_HEARTBEAT', { timestamp: now });
+      } catch {}
+    };
+
+    notifyPresence();
+    const heartbeatInterval = setInterval(notifyPresence, 1200);
+
+    const handleClosed = () => {
+      try {
+        localStorage.removeItem('karaoke50_public_screen_active');
+        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+          const ch = new BroadcastChannel('karaoke50_channel');
+          ch.postMessage({ type: 'PUBLIC_SCREEN_CLOSED' });
+          ch.close();
+        }
+        cloudSync.publish('PUBLIC_SCREEN_CLOSED', {});
+      } catch {}
+    };
+
+    window.addEventListener('beforeunload', handleClosed);
+    return () => {
+      clearInterval(heartbeatInterval);
+      window.removeEventListener('beforeunload', handleClosed);
+      handleClosed();
+    };
+  }, []);
+
+  const [vocalMetrics, setVocalMetrics] = useState<VocalMetrics>({
+    volume: 0,
+    isSinging: false,
+    pitchHz: 0,
+    note: '--',
+    cents: 0,
+    clarity: 0,
+    vocalScore: 85,
+    energyScore: 85,
+    totalSingingSeconds: 0
+  });
+  const [isMicActive, setIsMicActive] = useState<boolean>(false);
+  const [crowdVotes, setCrowdVotes] = useState<{ totalVotes: number; averageScore: number }>({
+    totalVotes: 0,
+    averageScore: 0
+  });
+  const [recentVotePopup, setRecentVotePopup] = useState<{ voterName: string; singerName: string; score: number } | null>(null);
+  const [showSuperSinger, setShowSuperSinger] = useState<boolean>(false);
+  const celebratedRef = useRef<boolean>(false);
+  const seenVoteIdsRef = useRef<Set<string>>(new Set());
+
+  // Trigger vote received feedback and check for Super Cantor >= 100
+  const handleVoteReceived = (vote: any, totalVotes: number, averageScore: number) => {
+    setCrowdVotes((prev) => ({
+      totalVotes: Math.max(prev.totalVotes, totalVotes || 0),
+      averageScore: Math.min(200, Math.max(prev.averageScore, averageScore || 0))
+    }));
+
+    if (vote) {
+      if (vote.id) seenVoteIdsRef.current.add(vote.id);
+      setRecentVotePopup({
+        voterName: vote.voterName || 'Convidado na Mesa',
+        singerName: vote.singerName || (currentQueueItem?.singerName || 'Cantor no Palco'),
+        score: vote.score || 90
+      });
+      setTimeout(() => setRecentVotePopup(null), 4000);
+    }
+
+    // Celebration: when score reaches 100 or more!
+    if (averageScore >= 100 && !celebratedRef.current) {
+      celebratedRef.current = true;
+      setShowSuperSinger(true);
+
+      // Fireworks / Celebration Confetti explosion
+      confetti({
+        particleCount: 160,
+        spread: 120,
+        origin: { y: 0.5 },
+        colors: ['#fbbf24', '#f59e0b', '#ec4899', '#06b6d4', '#10b981']
+      });
+      setTimeout(() => {
+        confetti({
+          particleCount: 110,
+          spread: 140,
+          origin: { y: 0.4 }
+        });
+      }, 350);
+
+      setTimeout(() => setShowSuperSinger(false), 6500);
+    }
+  };
+
+  // Reset voting and celebration at each new song
+  useEffect(() => {
+    celebratedRef.current = false;
+    setShowSuperSinger(false);
+    setRecentVotePopup(null);
+    setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+    seenVoteIdsRef.current.clear();
+  }, [currentQueueItem?.id]);
+
+  // Start / Connect Bluetooth mixer microphone and crowd votes
+  useEffect(() => {
+    setIsMicActive(audioEngine.isMicrophoneActive());
+    audioEngine.startMicrophone(undefined, (m) => {
+      setVocalMetrics(m);
+      setIsMicActive(true);
+    }).catch(() => {});
+
+    api.getCrowdVotes().then((res) => {
+      if (res) setCrowdVotes({ totalVotes: res.totalVotes, averageScore: res.averageScore });
+    });
+
+    let ch: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      ch = new BroadcastChannel('karaoke50_channel');
+      ch.onmessage = (e) => {
+        const { type, data } = e.data || {};
+        if (type === 'CROWD_VOTE_ADDED' && data) {
+          handleVoteReceived(data.vote, data.totalVotes, data.averageScore);
+        } else if (type === 'CROWD_VOTES_CLEARED' || type === 'SONG_STARTED') {
+          celebratedRef.current = false;
+          setShowSuperSinger(false);
+          setRecentVotePopup(null);
+          setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+          setLocalIntermission(false);
+          setLocalIsPlaying(true);
+          setLocalPlaybackTime(0);
+          if (data?.songTitle && data?.singerName) {
+            setLocalItem({
+              id: data.songId || 'curr',
+              songId: data.songId || 'curr',
+              singerName: data.singerName,
+              songTitle: data.songTitle,
+              artist: data.artist || 'Karaokê',
+              genre: 'Pop',
+              youtubeId: data.youtubeId,
+              duration: 210,
+              pitchShift: 0,
+              status: 'playing',
+              position: 1,
+              addedAt: new Date().toISOString(),
+              addedBy: 'operator'
+            });
+          }
+        } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+          setLocalIntermission(true);
+          setLocalIsPlaying(false);
+          if (typeof data?.countdown === 'number') {
+            setLocalCountdown(data.countdown);
+          }
+          if (data?.nextSinger || data?.nextSong) {
+            setLocalUpcomingSinger({
+              singerName: data.nextSinger,
+              songTitle: data.nextSong,
+              artist: data.artist,
+              pitchShift: data.pitchShift
+            });
+          }
+        } else if (type === 'INTERMISSION_ENDED') {
+          setLocalIntermission(false);
+        } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
+          if (typeof data.isIntermission === 'boolean') {
+            setLocalIntermission(data.isIntermission);
+          }
+          if (typeof data.intermissionCountdown === 'number') {
+            setLocalCountdown(data.intermissionCountdown);
+          }
+          if (typeof data.isPlaying === 'boolean') {
+            setLocalIsPlaying(data.isPlaying);
+          }
+          if (typeof data.currentTime === 'number') {
+            setLocalPlaybackTime(data.currentTime);
+          }
+          if (typeof data.duration === 'number') {
+            setLocalDuration(data.duration);
+          }
+          if (typeof data.pitchShift === 'number') {
+            setLocalPitchShift(data.pitchShift);
+          }
+          if (data.currentQueueItem) {
+            setLocalItem(data.currentQueueItem);
+          } else if (Array.isArray(data.queue) && data.queue.length > 0) {
+            const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
+            if (p) setLocalItem(p);
+          }
+        } else if (type === 'PLAY_REQUESTED') {
+          setLocalIsPlaying(true);
+        } else if (type === 'PAUSE_REQUESTED') {
+          setLocalIsPlaying(false);
+        } else if (type === 'STOP_REQUESTED') {
+          setLocalIsPlaying(false);
+          setLocalPlaybackTime(0);
+        } else if (type === 'SEEK_REQUESTED') {
+          if (typeof data?.time === 'number') {
+            setLocalPlaybackTime(data.time);
+            const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
+            if (iframe?.contentWindow) {
+              iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [data.time, true] }), '*');
+            }
+          }
+        } else if (type === 'PITCH_CHANGED' || type === 'PITCH_CHANGE_REQUESTED') {
+          if (typeof data?.pitchShift === 'number') {
+            setLocalPitchShift(data.pitchShift);
+            audioEngine.setPitchShift(data.pitchShift);
+          }
+        } else if (type === 'REACTION_ADDED') {
+          setLiveReactionsTotal((prev) => prev + 1);
+        } else if (type === 'SONG_QUEUED' && data?.item) {
+          const item = data.item;
+          setLocalQueueItems((prev) => {
+            if (prev.some((q) => q.id === item.id)) return prev;
+            return [...prev, item];
+          });
+          setMobileSongAlert({
+            singer: item.singerName,
+            title: item.songTitle
+          });
+          setTimeout(() => setMobileSongAlert(null), 5500);
+
+          if (!activeItem || (!localIsPlaying && !effectiveIsIntermission)) {
+            setLocalItem(item);
+            setLocalUpcomingSinger({
+              singerName: item.singerName,
+              songTitle: item.songTitle,
+              artist: item.artist,
+              pitchShift: item.pitchShift
+            });
+            setLocalIntermission(true);
+            setLocalCountdown(20);
+            setLocalIsPlaying(false);
+            setLocalPlaybackTime(0);
+          }
+        } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
+          const waitingItems = data.filter((q: any) => q.id !== activeItem?.id && q.status !== 'finished');
+          setLocalQueueItems(waitingItems);
+          if (!activeItem && data.length > 0) {
+            const first = data.find((q: any) => q.status === 'playing') || data[0];
+            if (first) {
+              setLocalItem(first);
+              setLocalUpcomingSinger({
+                singerName: first.singerName,
+                songTitle: first.songTitle,
+                artist: first.artist,
+                pitchShift: first.pitchShift
+              });
+              setLocalIntermission(true);
+              setLocalCountdown(20);
+            }
+          }
+        }
+      };
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'karaoke50_live_crowd_vote' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed.vote) {
+            handleVoteReceived(parsed.vote, parsed.totalVotes, parsed.averageScore);
+          }
+        } catch {}
+      } else if (e.key === 'karaoke50_playback_sync' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (typeof parsed.isIntermission === 'boolean') {
+            setLocalIntermission(parsed.isIntermission);
+          }
+          if (typeof parsed.intermissionCountdown === 'number') {
+            setLocalCountdown(parsed.intermissionCountdown);
+          }
+          if (typeof parsed.isPlaying === 'boolean') {
+            setLocalIsPlaying(parsed.isPlaying);
+          }
+          if (typeof parsed.currentTime === 'number') {
+            setLocalPlaybackTime(parsed.currentTime);
+          }
+          if (typeof parsed.duration === 'number') {
+            setLocalDuration(parsed.duration);
+          }
+          if (typeof parsed.pitchShift === 'number') {
+            setLocalPitchShift(parsed.pitchShift);
+          }
+          if (parsed.currentQueueItem) {
+            setLocalItem(parsed.currentQueueItem);
+          } else if (Array.isArray(parsed.queue) && parsed.queue.length > 0) {
+            const p = parsed.queue.find((q: any) => q.status === 'playing') || parsed.queue[0];
+            if (p) setLocalItem(p);
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    // Realtime crowd votes and events are handled via cloudSync subscription below
+
+    // Fast Polling fallback (600ms) for guaranteed delivery across separate devices
+    const pollTimer = setInterval(async () => {
+      try {
+        const res = await api.getCrowdVotes();
+        if (res) {
+          const votesList = res.votes || [];
+          const unseen = votesList.filter((v: any) => v && v.id && !seenVoteIdsRef.current.has(v.id));
+          if (unseen.length > 0) {
+            unseen.forEach((v: any) => seenVoteIdsRef.current.add(v.id));
+            const latest = unseen[unseen.length - 1];
+            handleVoteReceived(latest, res.totalVotes, res.averageScore);
+          } else {
+            setCrowdVotes((prev) => {
+              const nextTotal = Math.max(prev.totalVotes, res.totalVotes || 0);
+              const nextScore = Math.min(200, Math.max(prev.averageScore, res.averageScore || 0));
+              if (nextTotal !== prev.totalVotes || nextScore !== prev.averageScore) {
+                if (nextScore >= 100 && !celebratedRef.current) {
+                  celebratedRef.current = true;
+                  setShowSuperSinger(true);
+                  confetti({
+                    particleCount: 160,
+                    spread: 120,
+                    origin: { y: 0.5 },
+                    colors: ['#fbbf24', '#f59e0b', '#ec4899', '#06b6d4', '#10b981']
+                  });
+                  setTimeout(() => setShowSuperSinger(false), 6500);
+                }
+                return { totalVotes: nextTotal, averageScore: nextScore };
+              }
+              return prev;
+            });
+          }
+        }
+      } catch {}
+    }, 600);
+
+    // Real-time Cloud Sync for votes from separate mobile devices across any network
+    const unsubCloud = cloudSync.subscribe((msg) => {
+      const { type, data } = msg;
+      if (type === 'CROWD_VOTE_ADDED' && data) {
+        handleVoteReceived(data.vote, data.totalVotes, data.averageScore);
+      } else if (type === 'CROWD_VOTES_CLEARED' || type === 'SONG_STARTED') {
+        celebratedRef.current = false;
+        setShowSuperSinger(false);
+        setRecentVotePopup(null);
+        setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+        setLocalIntermission(false);
+        setLocalIsPlaying(true);
+        setLocalPlaybackTime(0);
+        if (data?.songTitle && data?.singerName) {
+          setLocalItem({
+            id: data.songId || 'curr',
+            songId: data.songId || 'curr',
+            singerName: data.singerName,
+            songTitle: data.songTitle,
+            artist: data.artist || 'Karaokê',
+            genre: 'Pop',
+            youtubeId: data.youtubeId,
+            duration: 210,
+            pitchShift: 0,
+            status: 'playing',
+            position: 1,
+            addedAt: new Date().toISOString(),
+            addedBy: 'operator'
+          });
+        }
+      } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+        setLocalIntermission(true);
+        setLocalIsPlaying(false);
+        if (typeof data?.countdown === 'number') {
+          setLocalCountdown(data.countdown);
+        }
+        if (data?.nextSinger || data?.nextSong) {
+          setLocalUpcomingSinger({
+            singerName: data.nextSinger,
+            songTitle: data.nextSong,
+            artist: data.artist,
+            pitchShift: data.pitchShift
+          });
+        }
+      } else if (type === 'INTERMISSION_ENDED') {
+        setLocalIntermission(false);
+      } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
+        if (typeof data.isIntermission === 'boolean') {
+          setLocalIntermission(data.isIntermission);
+        }
+        if (typeof data.intermissionCountdown === 'number') {
+          setLocalCountdown(data.intermissionCountdown);
+        }
+        if (typeof data.isPlaying === 'boolean') {
+          setLocalIsPlaying(data.isPlaying);
+        }
+        if (typeof data.currentTime === 'number') {
+          setLocalPlaybackTime(data.currentTime);
+        }
+        if (typeof data.duration === 'number') {
+          setLocalDuration(data.duration);
+        }
+        if (typeof data.pitchShift === 'number') {
+          setLocalPitchShift(data.pitchShift);
+        }
+        if (data.currentQueueItem) {
+          setLocalItem(data.currentQueueItem);
+        } else if (Array.isArray(data.queue) && data.queue.length > 0) {
+          const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
+          if (p) setLocalItem(p);
+        }
+      } else if (type === 'PLAY_REQUESTED') {
+        setLocalIsPlaying(true);
+      } else if (type === 'PAUSE_REQUESTED') {
+        setLocalIsPlaying(false);
+      } else if (type === 'STOP_REQUESTED') {
+        setLocalIsPlaying(false);
+        setLocalPlaybackTime(0);
+      } else if (type === 'SEEK_REQUESTED') {
+        if (typeof data?.time === 'number') {
+          setLocalPlaybackTime(data.time);
+          const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
+          if (iframe?.contentWindow) {
+            iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [data.time, true] }), '*');
+          }
+        }
+      } else if (type === 'PITCH_CHANGED' || type === 'PITCH_CHANGE_REQUESTED') {
+        if (typeof data?.pitchShift === 'number') {
+          setLocalPitchShift(data.pitchShift);
+          audioEngine.setPitchShift(data.pitchShift);
+        }
+      } else if (type === 'REACTION_ADDED') {
+        setLiveReactionsTotal((prev) => prev + 1);
+      } else if (type === 'SONG_QUEUED' && data?.item) {
+        const item = data.item;
+        setLocalQueueItems((prev) => {
+          if (prev.some((q) => q.id === item.id)) return prev;
+          return [...prev, item];
+        });
+        setMobileSongAlert({
+          singer: item.singerName,
+          title: item.songTitle
+        });
+        setTimeout(() => setMobileSongAlert(null), 5500);
+
+        if (!activeItem || (!localIsPlaying && !effectiveIsIntermission)) {
+          setLocalItem(item);
+          setLocalUpcomingSinger({
+            singerName: item.singerName,
+            songTitle: item.songTitle,
+            artist: item.artist,
+            pitchShift: item.pitchShift
+          });
+          setLocalIntermission(true);
+          setLocalCountdown(20);
+          setLocalIsPlaying(false);
+          setLocalPlaybackTime(0);
+        }
+      } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
+        const waitingItems = data.filter((q: any) => q.id !== activeItem?.id && q.status !== 'finished');
+        setLocalQueueItems(waitingItems);
+        if (!activeItem && data.length > 0) {
+          const first = data.find((q: any) => q.status === 'playing') || data[0];
+          if (first) {
+            setLocalItem(first);
+            setLocalUpcomingSinger({
+              singerName: first.singerName,
+              songTitle: first.songTitle,
+              artist: first.artist,
+              pitchShift: first.pitchShift
+            });
+            setLocalIntermission(true);
+            setLocalCountdown(20);
+          }
+        }
+      }
+    });
+
+    return () => {
+      if (ch) ch.close();
+      window.removeEventListener('storage', handleStorage);
+      clearInterval(pollTimer);
+      unsubCloud();
+    };
+  }, [currentQueueItem?.singerName]);
+
   const sessionCode = event?.sessionCode || 'KARAOKE50';
-  const mobileUrl = `${publicBaseUrl}?mode=mobile&session=${sessionCode}`;
+  const mobileUrl = `${publicBaseUrl}${publicBaseUrl.includes('?') ? '&' : '?'}mode=mobile&session=${sessionCode}`;
+  const effectiveQrImage = (customQrImage && !customQrImage.includes('qrcode_facil.png')) ? customQrImage : (qrDataUrl || '/qrcode_facil.png');
 
   useEffect(() => {
     QRCode.toDataURL(mobileUrl, {
@@ -114,6 +764,73 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     }
   };
 
+  // Listen for YouTube video ending automatically to advance queue
+  useEffect(() => {
+    const handleYouTubeMessage = (e: MessageEvent) => {
+      try {
+        const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        // YT Player State: 0 means video has ended
+        if (data?.event === 'onStateChange' && data?.info === 0) {
+          setLocalIntermission(true);
+          setLocalCountdown(20);
+          setLocalIsPlaying(false);
+          setLocalPlaybackTime(0);
+          if (onSongEnded) {
+            onSongEnded();
+          } else if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+            const ch = new BroadcastChannel('karaoke50_channel');
+            ch.postMessage({ type: 'SONG_ENDED' });
+            ch.close();
+          }
+        }
+      } catch {}
+    };
+
+    window.addEventListener('message', handleYouTubeMessage);
+    return () => window.removeEventListener('message', handleYouTubeMessage);
+  }, [onSongEnded]);
+
+  // Programmatic YouTube playback command synchronization across tabs and monitors
+  useEffect(() => {
+    const sendPlayerCommand = (command: 'playVideo' | 'pauseVideo') => {
+      const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: command, args: '' }), '*');
+        if (command === 'playVideo') {
+          iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: '' }), '*');
+        }
+      }
+    };
+
+    if (isPlaying && !effectiveIsIntermission) {
+      sendPlayerCommand('playVideo');
+      const timer = setTimeout(() => sendPlayerCommand('playVideo'), 350);
+      const timer2 = setTimeout(() => sendPlayerCommand('playVideo'), 900);
+      return () => {
+        clearTimeout(timer);
+        clearTimeout(timer2);
+      };
+    } else {
+      sendPlayerCommand('pauseVideo');
+    }
+  }, [isPlaying, effectiveIsIntermission, currentQueueItem?.id, currentQueueItem?.youtubeId]);
+
+  // Unlock browser audio context / autoplay policy on initial click or keypress
+  useEffect(() => {
+    const handleUserInteraction = () => {
+      const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
+      if (iframe && iframe.contentWindow && isPlaying) {
+        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
+      }
+    };
+    window.addEventListener('click', handleUserInteraction, { passive: true });
+    window.addEventListener('keydown', handleUserInteraction, { passive: true });
+    return () => {
+      window.removeEventListener('click', handleUserInteraction);
+      window.removeEventListener('keydown', handleUserInteraction);
+    };
+  }, [isPlaying]);
+
   // Find active synchronized lyric if local song exists
   const lyrics = currentSong?.lyrics || [];
   let activeLyricIndex = -1;
@@ -138,6 +855,61 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
   return (
     <div className="relative w-screen h-screen bg-neutral-950 text-white overflow-hidden flex flex-col justify-between select-none">
+      {/* Emojis da plateia flutuando ao vivo na lateral direita da tela */}
+      <VideoReactionsRightRail reactions={reactions} />
+
+      {/* POPUP AO VIVO: Quando alguém der pontos no celular, aparece na tela com destaque! */}
+      {recentVotePopup && (
+        <div className="fixed top-20 right-8 z-50 animate-bounce-in pointer-events-none">
+          <div className="bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-neutral-950 p-4 rounded-3xl shadow-[0_0_40px_rgba(245,158,11,0.6)] border-2 border-white flex items-center gap-3.5 max-w-md">
+            <div className="w-12 h-12 rounded-2xl bg-neutral-950 text-amber-300 flex items-center justify-center text-2xl font-black shrink-0 shadow-md">
+              ⭐
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900 flex items-center gap-1">
+                <span>VOTO DA PLATEIA AO VIVO</span>
+                <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
+              </div>
+              <div className="text-base font-black text-black leading-tight">
+                <span className="underline decoration-amber-700">{recentVotePopup.voterName}</span> deu <span className="bg-neutral-950 text-yellow-300 px-2 py-0.5 rounded-lg font-mono">+{recentVotePopup.score} pts</span>
+              </div>
+              <div className="text-[11px] font-bold text-neutral-800 mt-0.5">
+                Para {recentVotePopup.singerName} · Média subindo no telão!
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* COMEMORAÇÃO UAUUU VOCÊ É UM SUPER CANTOR (quando a pontuação chegar a 100 ou mais) */}
+      {showSuperSinger && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80 backdrop-blur-md animate-fade-in pointer-events-none">
+          <div className="relative text-center p-8 sm:p-12 rounded-3xl bg-gradient-to-b from-amber-950/95 via-neutral-950 to-neutral-950 border-4 border-amber-400 shadow-[0_0_90px_rgba(251,191,36,0.8)] max-w-2xl w-full animate-scale-up">
+            <div className="w-24 h-24 mx-auto mb-4 rounded-3xl bg-gradient-to-tr from-amber-400 to-yellow-300 text-neutral-950 flex items-center justify-center text-5xl shadow-[0_0_50px_rgba(251,191,36,0.9)] animate-bounce">
+              🏆
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400 text-neutral-950 text-xs sm:text-sm font-black tracking-widest uppercase mb-4 shadow-lg">
+              <Sparkles className="w-4 h-4" />
+              <span>SHOW HISTÓRICO · NOTA 100+</span>
+              <Sparkles className="w-4 h-4" />
+            </div>
+
+            <h1 className="text-4xl sm:text-6xl font-black font-display text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-100 tracking-tight leading-tight drop-shadow-[0_0_35px_rgba(251,191,36,0.6)]">
+              UAUUU! VOCÊ É UM SUPER CANTOR!
+            </h1>
+
+            <p className="text-xl sm:text-2xl font-extrabold text-white mt-3">
+              A plateia foi ao delírio no palco do Karaokê!
+            </p>
+
+            <div className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-amber-950/80 border border-amber-400/80 text-amber-300 text-sm font-extrabold shadow-lg">
+              <span>🌟 Ovacionado pelo Público · Parabéns pelo Show! 🌟</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Dynamic Animated Concert Backdrop */}
       <div className="absolute inset-0 z-0 pointer-events-none opacity-30">
         <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-600/30 blur-3xl animate-pulse" />
@@ -146,40 +918,58 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       </div>
 
       {/* Top Bar for TV/Projector */}
-      <header className="relative z-10 px-8 py-4 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950/70 backdrop-blur-md">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-400 to-fuchsia-500 flex items-center justify-center text-neutral-950 font-black shadow-lg shadow-cyan-500/20">
-            <Mic2 className="w-6 h-6" />
+      <header className="relative z-10 px-4 sm:px-6 py-2 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950/80 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-400 to-fuchsia-500 flex items-center justify-center text-neutral-950 font-black shadow-md shadow-cyan-500/20">
+            <Mic2 className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-extrabold tracking-tight font-display text-white">
+            <div className="text-base font-extrabold tracking-tight font-display text-white">
               {settings.establishmentName || 'KARAOKÊ 5.0'}
             </div>
-            <div className="text-xs text-neutral-400 font-medium">
+            <div className="text-[10px] text-neutral-400 font-medium">
               {event?.title || 'Sessão Oficial ao Vivo'} · {event?.location || 'Palco Principal'}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {effectiveIsIntermission && (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-950/90 border border-amber-500/80 text-amber-300 font-mono text-xs font-black shadow-lg animate-pulse">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+              <span>CONTAGEM: {effectiveCountdown}s</span>
+            </div>
+          )}
+
           {pitchShift !== 0 && (
-            <div className="px-3 py-1 rounded-lg bg-indigo-950/80 border border-indigo-700/80 text-xs font-mono font-bold text-indigo-300">
+            <div className="px-2.5 py-0.5 rounded-lg bg-indigo-950/80 border border-indigo-700/80 text-xs font-mono font-bold text-indigo-300">
               TOM {pitchShift > 0 ? `+${pitchShift}` : pitchShift}
             </div>
           )}
 
-          <div className="flex items-center gap-2 bg-neutral-900/80 border border-neutral-800 px-3 py-1.5 rounded-xl text-xs">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-            <span className="font-semibold text-neutral-300">TV 16:9 AO VIVO</span>
+          <div className="flex items-center gap-1.5 bg-neutral-900/80 border border-neutral-800 px-2.5 py-1 rounded-xl text-xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="font-semibold text-neutral-300 text-[11px]">TELÃO TV AO VIVO</span>
           </div>
 
           <button
             onClick={toggleFullscreen}
-            className="p-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors cursor-pointer"
             title="Tela Cheia (F11)"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
+
+          {onOpenGuestMode && (
+            <button
+              onClick={onOpenGuestMode}
+              className="px-3 py-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white font-black text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/30 transition-all active:scale-95 cursor-pointer animate-pulse"
+              title="Colocar música na fila, mandar emojis e pontuações no celular"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Pedir Música & Votar (Celular)</span>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -191,50 +981,108 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                 window.location.href = '/';
               }
             }}
-            className="px-3.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-white border border-neutral-700/80 hover:border-cyan-500/60 text-xs font-bold flex items-center gap-2 transition-all shadow-md group cursor-pointer"
+            className="px-3 py-1 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-white border border-neutral-700/80 hover:border-cyan-500/60 text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm group cursor-pointer"
             title="Voltar ao Painel do Operador"
           >
-            <ArrowLeft className="w-4 h-4 text-cyan-400 group-hover:-translate-x-0.5 transition-transform" />
+            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400 group-hover:-translate-x-0.5 transition-transform" />
             <span>Voltar ao Operador</span>
           </button>
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center p-6 max-w-6xl mx-auto w-full text-center">
+      <main className={`relative z-10 flex-1 flex flex-col items-center justify-between mx-auto w-full text-center ${currentQueueItem ? 'px-2 sm:px-4 py-1.5 max-w-[98vw]' : 'p-6 max-w-6xl'}`}>
         {/* State A: Intermission Countdown / Announcing Next Singer */}
-        {isIntermission ? (
-          <div className="space-y-6 animate-fade-in max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-amber-400 text-sm font-bold uppercase tracking-wider">
-              <Sparkles className="w-5 h-5" />
-              <span>Prepare-se para o Próximo Show!</span>
+        {effectiveIsIntermission ? (
+          <div className="space-y-6 animate-fade-in max-w-3xl w-full my-auto">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-950/90 border border-amber-500/80 text-amber-300 text-xs sm:text-sm font-black uppercase tracking-wider shadow-xl">
+              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+              <span>PREPARE-SE PARA ENTRAR NO PALCO!</span>
+              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
             </div>
 
-            <h1 className="text-4xl sm:text-6xl font-black font-display text-white">
-              ENTRANDO NO PALCO EM...
+            <h1 className="text-3xl sm:text-5xl font-black font-display text-white tracking-tight">
+              PRÓXIMO SHOW COMEÇA EM:
             </h1>
 
-            <div className="text-8xl sm:text-9xl font-black font-mono text-cyan-400 tracking-tighter tabular-nums drop-shadow-[0_0_35px_rgba(6,182,212,0.6)]">
-              {intermissionCountdown}
+            {/* Giant Circular Countdown Timer */}
+            <div className="relative inline-flex items-center justify-center my-6">
+              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full border-4 ${effectiveCountdown <= 5 ? 'border-amber-400/40 animate-ping' : 'border-cyan-400/30 animate-pulse'} absolute pointer-events-none`} />
+              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full bg-neutral-950/95 border-4 ${effectiveCountdown <= 5 ? 'border-amber-400 shadow-[0_0_100px_rgba(251,191,36,0.8)]' : 'border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.8)]'} flex flex-col items-center justify-center relative`}>
+                {/* SVG Progress Ring */}
+                <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-2" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="44" className="stroke-neutral-800/80" strokeWidth="5" fill="transparent" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="44"
+                    className={`${effectiveCountdown <= 5 ? 'stroke-amber-400' : 'stroke-cyan-400'} transition-all duration-1000 ease-linear`}
+                    strokeWidth="5"
+                    strokeDasharray={276.46}
+                    strokeDashoffset={276.46 * (1 - Math.max(0, effectiveCountdown) / (Number(settings?.countdownSeconds ?? settings?.intermissionSeconds ?? 20) || 20))}
+                    strokeLinecap="round"
+                    fill="transparent"
+                  />
+                </svg>
+                <span className={`text-8xl sm:text-9xl md:text-[10rem] font-black font-mono ${effectiveCountdown <= 5 ? 'text-amber-300' : 'text-cyan-300'} tracking-tighter tabular-nums drop-shadow-[0_0_40px_rgba(6,182,212,0.8)] leading-none`}>
+                  {effectiveCountdown}
+                </span>
+                <span className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-widest mt-2 font-mono">
+                  SEGUNDOS
+                </span>
+              </div>
             </div>
 
-            {nextQueueItems[0] && (
-              <div className="p-6 bg-neutral-900/90 border border-neutral-800 rounded-3xl shadow-2xl">
-                <div className="text-xs uppercase text-cyan-400 font-bold tracking-widest mb-1.5">
-                  PRÓXIMO CANTOR
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-neutral-900/90 border border-neutral-700/80 text-cyan-300 text-xs font-bold shadow-lg">
+              <span>Passando automaticamente para a próxima música da fila</span>
+            </div>
+
+            {(() => {
+              const upcoming = activeItem || nextSingerItem || nextQueueItems[0] || (localUpcomingSinger ? {
+                id: 'temp-upcoming',
+                songId: 'temp',
+                singerName: localUpcomingSinger.singerName,
+                songTitle: localUpcomingSinger.songTitle,
+                artist: localUpcomingSinger.artist || 'Karaokê',
+                genre: 'Pop',
+                duration: 210,
+                pitchShift: localUpcomingSinger.pitchShift || 0,
+                status: 'playing' as const,
+                addedBy: 'operator',
+                timestamp: Date.now()
+              } : null);
+              return upcoming ? (
+                <div className="p-6 sm:p-8 bg-neutral-900/95 border-2 border-cyan-500/80 rounded-3xl shadow-2xl max-w-xl mx-auto space-y-2.5">
+                  <div className="text-xs uppercase text-cyan-400 font-extrabold tracking-widest flex items-center justify-center gap-1.5">
+                    <Mic2 className="w-4 h-4 text-rose-400 animate-bounce" />
+                    <span>PRÓXIMO CANTOR A SUBIR NO PALCO</span>
+                  </div>
+                  <div className="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-300 to-cyan-300 font-display">
+                    {upcoming.singerName}
+                  </div>
+                  <div className="text-base sm:text-xl text-neutral-200 pt-1 font-bold">
+                    Música: <span className="text-fuchsia-400">{upcoming.songTitle}</span>{' '}
+                    <span className="text-neutral-400 text-sm font-normal">({upcoming.artist})</span>
+                  </div>
+                  {upcoming.pitchShift !== 0 && (
+                    <div className="inline-block text-xs font-mono font-bold text-cyan-300 bg-cyan-950/80 px-2.5 py-0.5 rounded-full border border-cyan-800">
+                      Tom: {upcoming.pitchShift > 0 ? `+${upcoming.pitchShift}` : upcoming.pitchShift} semitons
+                    </div>
+                  )}
+                  <p className="text-xs text-amber-300/90 pt-1 font-semibold italic animate-pulse">
+                    Aproxime-se do microfone! O playback iniciará automaticamente em {effectiveCountdown}s.
+                  </p>
                 </div>
-                <div className="text-3xl sm:text-4xl font-black text-white font-display">
-                  {nextQueueItems[0].singerName}
+              ) : (
+                <div className="p-6 bg-neutral-900/80 border border-neutral-800 rounded-3xl max-w-md mx-auto text-sm text-neutral-400">
+                  A fila está livre! Aponte a câmera do celular para pedir sua música!
                 </div>
-                <div className="text-lg text-neutral-300 mt-2">
-                  Cantando: <strong className="text-fuchsia-400">{nextQueueItems[0].songTitle}</strong> ({nextQueueItems[0].artist})
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
-        ) : showingScore && lastScoreData ? (
+        ) : showingScore && lastScoreData && !isPlaying ? (
           /* State B: Celebration Score Screen */
-          <div className="space-y-6 animate-fade-in max-w-2xl">
+          <div className="space-y-6 animate-fade-in max-w-2xl my-auto">
             <div className="inline-flex items-center gap-2 text-amber-400 text-sm font-bold uppercase tracking-wider">
               <Award className="w-5 h-5" />
               <span>Show Finalizado!</span>
@@ -255,7 +1103,24 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               <div className="text-7xl sm:text-8xl font-black font-mono text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-fuchsia-400 to-cyan-400 tabular-nums">
                 {lastScoreData.finalScore}
               </div>
-              <div className="mt-2 text-sm font-bold text-rose-400 flex items-center justify-center gap-1.5">
+
+              {/* Detalhamento: Microfone da Mesa + Presença + Ajuda da Plateia */}
+              <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-neutral-800/80 text-xs">
+                <div className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800">
+                  <div className="text-[10px] text-cyan-400 font-bold uppercase">Afinação (Mic)</div>
+                  <div className="text-lg font-black font-mono text-white">{lastScoreData.vocalScore || 90}%</div>
+                </div>
+                <div className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800">
+                  <div className="text-[10px] text-fuchsia-400 font-bold uppercase">Energia</div>
+                  <div className="text-lg font-black font-mono text-white">{lastScoreData.energyScore || 88}%</div>
+                </div>
+                <div className="bg-neutral-950 p-2.5 rounded-xl border border-neutral-800">
+                  <div className="text-[10px] text-amber-400 font-bold uppercase">Plateia (Celular)</div>
+                  <div className="text-lg font-black font-mono text-white">⭐ {lastScoreData.crowdScore || 92}</div>
+                </div>
+              </div>
+
+              <div className="mt-3 text-xs font-bold text-rose-400 flex items-center justify-center gap-1.5">
                 <Flame className="w-4 h-4 fill-rose-500" />
                 <span>+{lastScoreData.reactions} REAÇÕES DA PLATEIA</span>
               </div>
@@ -267,52 +1132,86 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             )}
           </div>
-        ) : currentQueueItem ? (
+        ) : activeItem ? (
           /* State C: Active Karaoke Performance */
-          <div className="w-full flex flex-col justify-between h-full py-2 space-y-4 animate-fade-in">
-            {/* Top Song & Singer Info */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-neutral-900/80 border border-neutral-800/80 shadow-lg">
-              <div className="text-left">
-                <div className="text-xs uppercase font-bold tracking-wider text-cyan-400 flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
-                  <span>AGORA CANTANDO</span>
+          <div className="w-full flex flex-col justify-between h-full py-1 space-y-2 animate-fade-in">
+            {/* Informações da Música Compactas (Menores para dar espaço total ao vídeo) */}
+            <div className="w-full flex items-center justify-between gap-3 px-3.5 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800/90 backdrop-blur-md shadow-md text-left shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shrink-0" />
+                <div className="truncate">
+                  <span className="text-xs sm:text-sm font-extrabold text-white mr-1.5">
+                    {activeItem.songTitle}
+                  </span>
+                  <span className="text-[11px] text-neutral-400 font-medium hidden sm:inline">
+                    · {activeItem.artist}
+                  </span>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black font-display text-white">
-                  {currentQueueItem.songTitle}
-                </div>
-                <div className="text-sm text-neutral-400 font-medium">
-                  {currentQueueItem.artist} · <span className="text-neutral-500">{currentQueueItem.genre}</span>
-                </div>
+                <span className="px-2 py-0.5 rounded-md bg-cyan-950/90 border border-cyan-500/60 text-cyan-300 font-bold text-[11px] shrink-0 flex items-center gap-1">
+                  <Mic2 className="w-3 h-3 text-cyan-400" />
+                  <span>{activeItem.singerName}</span>
+                </span>
+                {activePitchShift !== 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 font-mono font-bold text-[10px] shrink-0 border border-indigo-700/60">
+                    TOM {activePitchShift > 0 ? `+${activePitchShift}` : activePitchShift}
+                  </span>
+                )}
               </div>
 
-              <div className="text-right">
-                <div className="text-xs uppercase font-bold text-neutral-400 tracking-wider">CANTOR NO PALCO</div>
-                <div className="text-xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-fuchsia-400 font-display">
-                  {currentQueueItem.singerName}
+              {/* Medidor Compacto de Afinação e Pontuação da Plateia */}
+              <div className="flex items-center gap-2 shrink-0">
+                {vocalMetrics.note !== '--' && (
+                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-neutral-950 border border-neutral-700 text-emerald-400">
+                    {vocalMetrics.note}
+                  </span>
+                )}
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-950/90 to-yellow-950/90 border border-amber-500/60 text-amber-300 font-mono text-xs font-black shadow-lg">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  <span>{crowdVotes.averageScore > 0 ? `${crowdVotes.averageScore} / 200 pts` : '0 / 200 pts'}</span>
+                  {crowdVotes.averageScore >= 200 ? (
+                    <span className="ml-1 text-[9px] bg-gradient-to-r from-amber-400 to-yellow-300 text-neutral-950 font-black px-1.5 py-0.5 rounded-full animate-bounce">
+                      200 MAX!
+                    </span>
+                  ) : crowdVotes.averageScore >= 100 ? (
+                    <span className="ml-1 text-[9px] bg-amber-400 text-neutral-950 font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                      SUPER!
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold shadow-md">
+                  <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+                  <span>+{reactions.length}</span>
                 </div>
               </div>
             </div>
 
-            {/* Real YouTube Video Player or Cinematic Large Lyrics */}
-            {currentQueueItem.youtubeId ? (
-              <div className="flex-1 w-full max-w-5xl mx-auto my-auto relative rounded-3xl overflow-hidden bg-black border border-neutral-800 shadow-2xl flex items-center justify-center min-h-[360px] max-h-[62vh] aspect-video">
+            {/* TELA DO VÍDEO EXPANDIDA (MUITO MAIOR - CINEMA 16:9 MAXIMIZADO) */}
+            {activeItem.youtubeId ? (
+              <div className="flex-1 w-full my-auto relative rounded-2xl overflow-hidden bg-black border border-neutral-800/90 shadow-2xl flex items-center justify-center min-h-[73vh] max-h-[83vh] aspect-video">
                 <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${currentQueueItem.youtubeId}?autoplay=1&enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&fs=0`}
-                  title={currentQueueItem.songTitle}
+                  id="karaoke-youtube-player"
+                  key={`karaoke-yt-${activeItem.id}-${activeItem.youtubeId}`}
+                  src={`https://www.youtube-nocookie.com/embed/${activeItem.youtubeId}?autoplay=1&enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&fs=0`}
+                  title={activeItem.songTitle}
                   className="w-full h-full border-0 pointer-events-none"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  sandbox="allow-scripts allow-same-origin allow-presentation"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  sandbox="allow-scripts allow-same-origin allow-presentation allow-forms allow-popups"
+                  onLoad={() => {
+                    const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
+                    if (iframe?.contentWindow && !effectiveIsIntermission && isPlaying) {
+                      setTimeout(() => {
+                        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
+                      }, 250);
+                    }
+                  }}
                 />
-                <div className="absolute top-3 right-3 bg-black/80 backdrop-blur-md px-3 py-1 rounded-xl border border-neutral-700/80 flex items-center gap-2 pointer-events-none">
+                <div className="absolute top-2.5 right-2.5 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-neutral-700/80 flex items-center gap-1.5 pointer-events-none text-[10px] font-bold text-neutral-300">
                   <Youtube className="w-3.5 h-3.5 text-rose-500" />
-                  <span className="text-[11px] font-bold text-white tracking-wider">YOUTUBE KARAOKÊ OFICIAL</span>
+                  <span>YOUTUBE KARAOKÊ OFICIAL</span>
                 </div>
-
-                {/* Lateral direita do vídeo: somente os emojis selecionados que subirem ao vivo */}
-                <VideoReactionsRightRail reactions={reactions} />
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center space-y-5 px-4 my-auto relative w-full">
+              <div className="flex-1 flex flex-col items-center justify-center space-y-5 px-4 my-auto relative w-full min-h-[70vh]">
                 <div className="text-3xl sm:text-5xl lg:text-6xl font-black font-display text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-300 to-amber-100 tracking-tight leading-snug drop-shadow-md">
                   "{currentLine}"
                 </div>
@@ -322,25 +1221,44 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                     {nextLine}
                   </div>
                 )}
-
-                {/* Lateral direita do palco */}
-                <VideoReactionsRightRail reactions={reactions} />
               </div>
             )}
 
             {/* Song Progress Bar */}
-            <div className="w-full space-y-2">
-              <div className="w-full bg-neutral-900 h-2.5 rounded-full overflow-hidden border border-neutral-800">
+            <div className="w-full space-y-1 shrink-0">
+              <div className="w-full bg-neutral-900 h-2 rounded-full overflow-hidden border border-neutral-800">
                 <div
                   className="bg-gradient-to-r from-cyan-500 via-fuchsia-500 to-amber-400 h-full transition-all duration-500 rounded-full"
-                  style={{ width: `${progressPercent}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, (activeTime / Math.max(1, activeDuration)) * 100))}%` }}
                 />
               </div>
-              <div className="flex justify-between text-xs font-mono text-neutral-400">
-                <span>{formatSecs(currentTime)}</span>
-                <span>{formatSecs(effectiveDuration)}</span>
+              <div className="flex justify-between text-[11px] font-mono text-neutral-400 px-1">
+                <span>{formatSecs(activeTime)}</span>
+                <span className="text-cyan-400 font-bold">{Math.round(Math.min(100, Math.max(0, (activeTime / Math.max(1, activeDuration)) * 100)))}%</span>
+                <span>{formatSecs(activeDuration)}</span>
               </div>
             </div>
+
+            {/* Persistent floating QR code badge on the TV so late-arriving guests can scan immediately */}
+            {showQrDuringSongs && effectiveQrImage && (
+              <div className="fixed bottom-16 right-5 z-40 bg-neutral-950/95 backdrop-blur-md p-2 rounded-2xl border border-cyan-500/60 shadow-2xl flex items-center gap-2.5 animate-fade-in pointer-events-auto">
+                <div className="bg-white p-1 rounded-xl shrink-0 shadow-sm">
+                  <img
+                    src={effectiveQrImage}
+                    alt="QR Code para pedir música"
+                    className="w-14 h-14 sm:w-16 sm:h-16 object-contain rounded-lg"
+                  />
+                </div>
+                <div className="text-left pr-2">
+                  <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1">
+                    <Smartphone className="w-3 h-3 text-cyan-400 animate-pulse" />
+                    <span>Peça sua música</span>
+                  </div>
+                  <div className="text-xs font-black text-white leading-tight">Aponte o celular</div>
+                  <div className="text-[10px] text-neutral-400 font-mono mt-0.5">Sem baixar app</div>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           /* State D: Empty Queue (Standby Mode - ONLY songs queued by guests/operator will play) */
@@ -349,25 +1267,35 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               <Music2 className="w-8 h-8 animate-bounce" />
             </div>
 
-            <h1 className="text-4xl sm:text-5xl font-extrabold font-display text-white">
-              A FILA ESTÁ LIVRE!
+            <h1 className="text-4xl sm:text-5xl font-black font-display text-white tracking-tight">
+              PEÇA SUA MÚSICA E CANTE!
             </h1>
-            <p className="text-base text-neutral-300 leading-relaxed">
-              O palco está esperando por você. Aponte a câmera do seu celular para o QR Code abaixo e escolha sua música no YouTube agora mesmo!
+            <p className="text-base text-neutral-300 leading-relaxed max-w-lg mx-auto">
+              Aponte a câmera do seu celular para o QR Code para buscar qualquer música no YouTube e entrar na fila. Sem login, sem senha e sem instalar nada!
             </p>
 
-            <div className="p-4 bg-white rounded-2xl inline-block shadow-2xl shadow-cyan-950/60 mx-auto">
-              {qrDataUrl && (
+            <div className="p-4 bg-white rounded-3xl inline-block shadow-2xl shadow-cyan-950/60 mx-auto transition-transform hover:scale-105">
+              {effectiveQrImage ? (
                 <img
-                  src={qrDataUrl}
-                  alt="QR Code da sessão"
-                  className="w-52 h-52 sm:w-60 sm:h-60 object-contain"
+                  src={effectiveQrImage}
+                  alt="QR Code para o público cantar"
+                  className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-xl"
                 />
+              ) : (
+                <div className="w-56 h-56 flex flex-col items-center justify-center text-neutral-500 gap-2">
+                  <QrIcon className="w-10 h-10 animate-pulse text-cyan-500" />
+                  <span className="text-xs">Gerando QR Code...</span>
+                </div>
               )}
             </div>
 
-            <div className="text-xs font-mono text-cyan-400 tracking-wider uppercase font-bold">
-              CÓDIGO: {sessionCode} · ESCOLHA PELO NAVEGADOR DO SEU CELULAR
+            <div className="space-y-1.5 pt-1">
+              <div className="text-xs font-mono text-cyan-300 font-bold bg-neutral-900/90 py-2 px-5 rounded-2xl border border-neutral-800 inline-block shadow-lg">
+                Link direto: <strong className="text-white select-all">{mobileUrl}</strong>
+              </div>
+              <div className="text-xs text-neutral-400 font-medium">
+                Conecte no mesmo Wi-Fi para abrir direto no navegador do celular!
+              </div>
             </div>
           </div>
         )}
@@ -385,7 +1313,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
               {nextQueueItems.slice(0, 3).map((item, i) => (
                 <div
-                  key={item.id}
+                  key={`${item.id}-${i}`}
                   className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-neutral-900 border border-neutral-800"
                 >
                   <span className="font-mono text-neutral-500 font-bold">#{i + 1}</span>
@@ -408,6 +1336,19 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
         </div>
       </footer>
+
+      {/* Floating button on TV screen to access audience features (queue, emojis, points) */}
+      {onOpenGuestMode && (
+        <div className="fixed bottom-4 right-4 z-50">
+          <button
+            onClick={onOpenGuestMode}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-600 via-pink-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-2xl shadow-rose-500/60 border border-white/20 active:scale-95 transition-all cursor-pointer animate-bounce"
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>Pedir Música • Emojis • Dar Pontos</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

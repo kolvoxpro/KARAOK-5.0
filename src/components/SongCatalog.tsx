@@ -235,9 +235,9 @@ export const SongCatalog: React.FC<SongCatalogProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {youtubeVideos.map((video) => (
+            {youtubeVideos.map((video, idx) => (
               <div
-                key={video.youtubeId || video.id}
+                key={`${video.youtubeId || video.id}-${idx}`}
                 className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 hover:border-neutral-700 flex flex-col justify-between transition-all gap-3 group shadow-md"
               >
                 {/* Thumbnail & Video Header */}
@@ -295,9 +295,9 @@ export const SongCatalog: React.FC<SongCatalogProps> = ({
       ) : (
         /* Local Songs Grid */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredLocal.map((song) => (
+          {filteredLocal.map((song, idx) => (
             <div
-              key={song.id}
+              key={`${song.id}-${idx}`}
               className="p-4 rounded-xl bg-neutral-900/60 border border-neutral-800 hover:border-neutral-700 flex flex-col justify-between transition-colors gap-3"
             >
               <div>

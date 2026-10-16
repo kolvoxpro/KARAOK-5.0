@@ -1,4 +1,4 @@
-import { Song } from '../types';
+import type { Song } from '../types/index.ts';
 
 export const INITIAL_SONGS: Song[] = [
   {
