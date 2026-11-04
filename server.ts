@@ -16,12 +16,18 @@ async function startServer() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-  // CORS middleware for mobile devices and multi-screen communication
-  app.use((_req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
+  // CORS middleware for mobile devices, public screens, and cross-origin communication
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.header('Access-Control-Allow-Origin', origin);
+      res.header('Access-Control-Allow-Credentials', 'true');
+    } else {
+      res.header('Access-Control-Allow-Origin', '*');
+    }
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-    if (_req.method === 'OPTIONS') {
+    if (req.method === 'OPTIONS') {
       return res.sendStatus(200);
     }
     next();
@@ -37,18 +43,13 @@ async function startServer() {
       const forwardedHost = req.get('x-forwarded-host');
       const host = forwardedHost || req.get('host') || '';
       const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-      let currentHostUrl = host ? `${protocol}://${host}` : (process.env.APP_URL || 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app');
-      // Automatically convert internal developer domain to public shared domain for external phones
-      if (currentHostUrl.includes('ais-dev-')) {
-        currentHostUrl = currentHostUrl.replace('ais-dev-', 'ais-pre-');
-      }
+      let currentHostUrl = host ? `${protocol}://${host}` : (process.env.APP_URL || '');
       const { db } = await import('./src/server/db.ts');
+      const { getActiveTunnelUrl } = await import('./src/server/routes.ts');
       const settings = db.getSettings();
       let customUrl = settings?.customQrUrl?.trim();
-      if (customUrl && customUrl.includes('ais-dev-')) {
-        customUrl = customUrl.replace('ais-dev-', 'ais-pre-');
-      }
-      const baseUrl = customUrl || currentHostUrl;
+      const tunnelUrl = getActiveTunnelUrl();
+      const baseUrl = customUrl || tunnelUrl || currentHostUrl;
       const targetUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}mode=mobile&session=KARAOKE50`;
       const QRCodeModule = await import('qrcode');
       const qr = QRCodeModule.default || QRCodeModule;
@@ -71,7 +72,8 @@ async function startServer() {
       server: {
         middlewareMode: true,
         host: '0.0.0.0',
-        port: PORT
+        port: PORT,
+        allowedHosts: true
       },
       appType: 'spa'
     });
@@ -89,7 +91,33 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`🎤 KARAOKÊ 5.0 Server running on http://0.0.0.0:${PORT}`);
+    startPublicTunnel(PORT);
   });
+}
+
+async function startPublicTunnel(port: number) {
+  try {
+    const { setActiveTunnelUrl } = await import('./src/server/routes.ts');
+    const localtunnelMod = await import('localtunnel');
+    const localtunnel = localtunnelMod.default || localtunnelMod;
+    
+    const tunnelPromise = localtunnel({ port });
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Tunnel timeout')), 5000));
+    const tunnel: any = await Promise.race([tunnelPromise, timeoutPromise]).catch(() => null);
+
+    if (tunnel && tunnel.url) {
+      setActiveTunnelUrl(tunnel.url);
+      console.log(`🌐 Public Guest Tunnel active (No Google login required): ${tunnel.url}`);
+      tunnel.on('close', () => {
+        setActiveTunnelUrl('');
+      });
+      tunnel.on('error', (err: any) => {
+        console.warn('Localtunnel event:', err?.message || err);
+      });
+    }
+  } catch (err: any) {
+    console.warn('Localtunnel could not be initialized:', err?.message || err);
+  }
 }
 
 startServer().catch((err) => {

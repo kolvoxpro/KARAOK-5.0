@@ -194,7 +194,7 @@ export const api = {
   // Queue
   async getQueue(): Promise<QueueItem[]> {
     try {
-      const res = await fetch('/api/queue', { credentials: 'include' });
+      const res = await fetch('/api/queue');
       if (res.ok) {
         const data = await res.json();
         setOfflineStorage(OFFLINE_KEY_QUEUE, data.queue);
@@ -222,7 +222,6 @@ export const api = {
     try {
       const res = await fetch('/api/queue', {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: extra?.id,

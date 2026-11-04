@@ -28,12 +28,24 @@
       "status": "active",
       "sessionCode": "KARAOKE50",
       "totalSingers": 14,
-      "totalSongsSung": 47,
-      "totalReactions": 468,
+      "totalSongsSung": 48,
+      "totalReactions": 469,
       "createdAt": "2026-10-03T14:58:22.562Z"
     }
   ],
   "songs": [
+    {
+      "id": "yt-test-liberado",
+      "title": "Evidencias Liberada",
+      "artist": "Chitaozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "abc1234",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
     {
       "id": "yt-test-e2e",
       "title": "Evidencias E2E",
@@ -1189,89 +1201,56 @@
   ],
   "queue": [
     {
-      "id": "q-1792098773267-6sp",
-      "songId": "yt-test-123",
-      "songTitle": "Festa no Ape",
-      "artist": "Latino",
+      "id": "q-1792251437135-1cv",
+      "songId": "yt-test-liberado",
+      "songTitle": "Evidencias Liberada",
+      "artist": "Chitaozinho",
       "genre": "Pop",
       "duration": 240,
-      "singerName": "Celular Amigo",
+      "singerName": "Convidado VIP",
       "pitchShift": 0,
+      "youtubeId": "abc1234",
       "status": "playing",
       "position": 1,
-      "addedAt": "2026-10-15T21:12:53.267Z",
-      "addedBy": "mobile",
-      "estimatedWaitMinutes": 0
-    },
-    {
-      "id": "q-1792099030512-w83",
-      "songId": "yt-test-e2e",
-      "songTitle": "Evidencias E2E",
-      "artist": "Chitaozinho",
-      "genre": "Pop",
-      "duration": 240,
-      "singerName": "Convidado #1A2B",
-      "pitchShift": 0,
-      "status": "waiting",
-      "position": 2,
-      "addedAt": "2026-10-15T21:17:10.512Z",
-      "addedBy": "mobile",
-      "estimatedWaitMinutes": 4
-    },
-    {
-      "id": "q-1792187540760-jea",
-      "songId": "test-1",
-      "songTitle": "Evidencias",
-      "artist": "Chitaozinho",
-      "genre": "Pop",
-      "duration": 240,
-      "singerName": "Carlos",
-      "pitchShift": 0,
-      "youtubeId": "abc123xyz",
-      "status": "waiting",
-      "position": 3,
-      "addedAt": "2026-10-16T21:52:20.760Z",
+      "addedAt": "2026-10-17T15:37:17.135Z",
       "addedBy": "operator",
-      "estimatedWaitMinutes": 8
+      "estimatedWaitMinutes": 0
     }
   ],
   "reactions": [
     {
-      "id": "reac-1792098776457-4yd",
+      "id": "r-1",
       "type": "fire",
       "emoji": "🔥",
-      "senderName": "Celular Amigo",
-      "timestamp": 1792098776457,
-      "count": 1
-    },
-    {
-      "id": "reac-1792099030538-k63",
-      "type": "fire",
-      "emoji": "🔥",
-      "senderName": "Convidado #1A2B",
-      "timestamp": 1792099030538,
-      "count": 1
-    },
-    {
-      "id": "reac-1792187543785-oj6",
-      "type": "fire",
-      "emoji": "🔥",
-      "senderName": "Maria Celular",
-      "timestamp": 1792187543785,
-      "count": 1
+      "senderName": "Maria Teste",
+      "timestamp": 1792251450000
     }
   ],
   "reactionCounts": {
-    "fire": 3,
+    "fire": 1,
     "applause": 0,
     "heart": 0,
     "laugh": 0,
     "mic": 0,
     "star": 0,
     "rocket": 0,
-    "total": 3
+    "total": 1
   },
   "scores": [
+    {
+      "id": "sc-1792250252201",
+      "songTitle": "Festa no Ape",
+      "artist": "Latino",
+      "singerName": "Celular Amigo",
+      "finalScore": 89,
+      "vocalScore": 89,
+      "energyScore": 91,
+      "crowdScore": 88,
+      "totalReactions": 0,
+      "mode": "microphone",
+      "performedAt": "2026-10-17T15:17:32.201Z",
+      "eventId": "evt-sabado"
+    },
     {
       "id": "sc-1792098490656",
       "songTitle": "Evidências",
@@ -1761,6 +1740,54 @@
     }
   ],
   "logs": [
+    {
+      "id": "log-1792251437135-dl7p",
+      "timestamp": "2026-10-17T15:37:17.135Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidencias Liberada para Convidado VIP"
+    },
+    {
+      "id": "log-1792251437134-ck9p",
+      "timestamp": "2026-10-17T15:37:17.134Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Evidencias Liberada - Chitaozinho"
+    },
+    {
+      "id": "log-1792250289517-yk4h",
+      "timestamp": "2026-10-17T15:18:09.517Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792098773267-6sp"
+    },
+    {
+      "id": "log-1792250288894-cb6i",
+      "timestamp": "2026-10-17T15:18:08.894Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792187540760-jea"
+    },
+    {
+      "id": "log-1792250288206-jbe6",
+      "timestamp": "2026-10-17T15:18:08.206Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792099030512-w83"
+    },
+    {
+      "id": "log-1792250252705-abte",
+      "timestamp": "2026-10-17T15:17:32.705Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Festa no Ape para Celular Amigo"
+    },
+    {
+      "id": "log-1792250252201-fijv",
+      "timestamp": "2026-10-17T15:17:32.201Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 89 para Celular Amigo (Festa no Ape)"
+    },
+    {
+      "id": "log-1792250251954-cpf0",
+      "timestamp": "2026-10-17T15:17:31.954Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792098773267-6sp"
+    },
     {
       "id": "log-1792187540761-d382",
       "timestamp": "2026-10-16T21:52:20.761Z",
@@ -2312,54 +2339,6 @@
       "timestamp": "2026-10-04T17:50:48.760Z",
       "action": "SONG_ADDED",
       "details": "Nova música no acervo: CPM 22 - ⭐ Dias Atrás (Pensava em Você, Não é Assim, Mas Olho Pra Trás)"
-    },
-    {
-      "id": "log-1791136220242-z171",
-      "timestamp": "2026-10-04T17:50:20.242Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Hootie Frutti para dad"
-    },
-    {
-      "id": "log-1791136220241-qqee",
-      "timestamp": "2026-10-04T17:50:20.241Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Hootie Frutti - KATSEYE"
-    },
-    {
-      "id": "log-1791135604156-0gkm",
-      "timestamp": "2026-10-04T17:40:04.156Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791129507188-i73"
-    },
-    {
-      "id": "log-1791135598657-lwjb",
-      "timestamp": "2026-10-04T17:39:58.657Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Even (Ando Meio Desligado (Versão Karaokê))"
-    },
-    {
-      "id": "log-1791135388646-xuy0",
-      "timestamp": "2026-10-04T17:36:28.646Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791129401803-4m9"
-    },
-    {
-      "id": "log-1791135383165-tzdl",
-      "timestamp": "2026-10-04T17:36:23.165Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Even (Ando Meio Desligado (Versão Karaokê))"
-    },
-    {
-      "id": "log-1791129560907-zir0",
-      "timestamp": "2026-10-04T15:59:20.907Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791040808104-p0m"
-    },
-    {
-      "id": "log-1791129555402-iedv",
-      "timestamp": "2026-10-04T15:59:15.402Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 100 para Kol (Milli Vanilli)"
     }
   ]
 }

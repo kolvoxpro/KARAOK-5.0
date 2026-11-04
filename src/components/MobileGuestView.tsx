@@ -22,6 +22,7 @@ import {
 import { Song, QueueItem, KaraokeEvent } from '../types';
 import { api, RealtimeSystemState } from '../services/api';
 import { cloudSync } from '../services/cloudSync';
+import { safeStorage } from '../utils/storage';
 
 interface MobileGuestViewProps {
   songs: Song[];
@@ -30,6 +31,7 @@ interface MobileGuestViewProps {
   onSongAdded: () => void;
   onBackToOperator?: () => void;
   onOpenTvScreen?: () => void;
+  onBackToLanding?: () => void;
 }
 
 export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
@@ -37,7 +39,8 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   event,
   onSongAdded,
   onBackToOperator,
-  onOpenTvScreen
+  onOpenTvScreen,
+  onBackToLanding
 }) => {
   const [activeTab, setActiveTab] = useState<'acervo' | 'fila' | 'pontuacao' | 'reacoes'>('acervo');
   const [search, setSearch] = useState('');
@@ -46,18 +49,18 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   const [loadingYouTube, setLoadingYouTube] = useState(false);
 
   const [deviceId, setDeviceId] = useState<string>(() => {
-    let id = localStorage.getItem('karaoke50_phone_voter_id');
+    let id = safeStorage.getItem('karaoke50_phone_voter_id');
     if (!id) {
       id = `celular_${Math.random().toString(36).substring(2, 7)}_${Date.now().toString(36)}`;
-      localStorage.setItem('karaoke50_phone_voter_id', id);
+      safeStorage.setItem('karaoke50_phone_voter_id', id);
     }
     return id;
   });
 
   const [guestName, setGuestName] = useState(() => {
-    const saved = localStorage.getItem('karaoke50_guest_name');
+    const saved = safeStorage.getItem('karaoke50_guest_name');
     if (saved && saved.trim()) return saved.trim();
-    const phoneId = localStorage.getItem('karaoke50_phone_voter_id') || 'mesa';
+    const phoneId = safeStorage.getItem('karaoke50_phone_voter_id') || 'mesa';
     return `Convidado #${phoneId.slice(-4).toUpperCase()}`;
   });
   const [crowdLiveScore, setCrowdLiveScore] = useState<{ totalVotes: number; averageScore: number }>({
@@ -123,12 +126,12 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     };
   }, [search, selectedGenre]);
 
-  // Check if guest already has a song in queue
-  const myQueueItem = guestName
-    ? queue.find((q) => q.singerName.toLowerCase() === guestName.toLowerCase() && q.status !== 'finished')
-    : null;
-
   const [liveQueue, setLiveQueue] = useState<QueueItem[]>(queue);
+
+  // Check if guest already has a song in queue using latest liveQueue
+  const myQueueItem = guestName
+    ? liveQueue.find((q) => (q.singerName || '').toLowerCase() === guestName.toLowerCase() && q.status !== 'finished')
+    : null;
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<number>(Date.now());
   const serverVersionRef = useRef<number>(0);
@@ -376,7 +379,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     }
 
     try {
-      localStorage.setItem('karaoke50_live_reaction', JSON.stringify({ reaction: reactionPayload }));
+      safeStorage.setItem('karaoke50_live_reaction', JSON.stringify({ reaction: reactionPayload }));
       await api.sendReaction(type, sender);
     } catch (err) {
       console.warn('API reaction sync notice:', err);
@@ -415,7 +418,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     }
 
     try {
-      localStorage.setItem('karaoke50_live_crowd_vote', JSON.stringify({
+      safeStorage.setItem('karaoke50_live_crowd_vote', JSON.stringify({
         vote: newVote,
         totalVotes: nextTotal,
         averageScore: nextScore
@@ -449,7 +452,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
     setSubmitting(true);
     try {
-      localStorage.setItem('karaoke50_guest_name', singer);
+      safeStorage.setItem('karaoke50_guest_name', singer);
 
       const newItem: QueueItem = {
         id: `q-mob-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
@@ -532,61 +535,70 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col max-w-md mx-auto relative border-x border-neutral-800 shadow-2xl selection:bg-rose-500 selection:text-white pb-32">
-      {/* Mobile Top Header (Exclusively Guest View - No Operator Links) */}
-      <header className="sticky top-0 z-40 bg-neutral-950/95 backdrop-blur-md px-4 py-3 border-b border-neutral-800 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-500 via-fuchsia-500 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-md">
-            <Youtube className="w-4 h-4" />
+    <div className="min-h-[100dvh] w-full max-w-md mx-auto bg-neutral-950 text-neutral-100 flex flex-col relative border-x border-neutral-800/80 shadow-2xl selection:bg-rose-500 selection:text-white pb-28 pt-[env(safe-area-inset-top,0px)] overflow-x-hidden">
+      {/* Mobile Top Header - Compact & Perfectly Framed */}
+      <header className="sticky top-0 z-30 bg-neutral-950/95 backdrop-blur-md px-3.5 py-2.5 border-b border-neutral-800/80 flex items-center justify-between gap-2 shadow-sm">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-rose-500 via-fuchsia-500 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-md shrink-0">
+            <Youtube className="w-3.5 h-3.5" />
           </div>
-          <div>
-            <h1 className="text-base font-extrabold font-display text-white leading-tight flex items-center gap-1.5">
+          <div className="min-w-0">
+            <h1 className="text-sm font-extrabold font-display text-white leading-none flex items-center gap-1.5 truncate">
               <span>KARAOKÊ</span>
               <span className="text-rose-400">5.0</span>
-              <span className="text-[9px] font-mono uppercase bg-neutral-800 text-neutral-300 px-1.5 py-0.5 rounded border border-neutral-700">
+              <span className="text-[9px] font-mono uppercase bg-neutral-800 text-cyan-300 px-1 py-0.5 rounded border border-neutral-700 font-bold">
                 PÚBLICO
               </span>
             </h1>
-            <p className="text-[10px] text-neutral-400">
-              {event?.title || 'Sessão ao Vivo'} · Código: <strong className="text-cyan-400 font-mono">{event?.sessionCode || 'KARAOKE50'}</strong>
+            <p className="text-[10px] text-neutral-400 truncate mt-0.5 font-mono">
+              Código: <strong className="text-cyan-400">{event?.sessionCode || 'KARAOKE50'}</strong>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onOpenTvScreen && (
             <button
               onClick={onOpenTvScreen}
-              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-cyan-300 hover:text-white text-[10px] font-semibold transition-colors cursor-pointer flex items-center gap-1"
+              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-cyan-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
               title="Assistir ao Telão da TV"
             >
-              <span>📺 Telão TV</span>
+              <span>📺 TV</span>
             </button>
           )}
           {onBackToOperator && (
             <button
               onClick={onBackToOperator}
-              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-[10px] font-semibold transition-colors cursor-pointer"
-              title="Voltar ao Painel do Operador"
+              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-amber-300 hover:text-white text-[10px] font-bold transition-colors cursor-pointer"
+              title="Abrir Painel do Operador"
             >
-              Voltar ao Painel
+              Painel
             </button>
           )}
-          <div className="flex items-center gap-1.5 bg-emerald-950/80 border border-emerald-800 px-2.5 py-1 rounded-lg text-[10px] text-emerald-300 font-bold select-none shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          {onBackToLanding && (
+            <button
+              onClick={onBackToLanding}
+              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-[10px] font-semibold transition-colors cursor-pointer"
+              title="Voltar à Página Inicial"
+            >
+              Início
+            </button>
+          )}
+          <div className="flex items-center gap-1 bg-emerald-950/90 border border-emerald-700/80 px-2 py-0.5 rounded-full text-[9px] text-emerald-300 font-bold select-none shadow-sm">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span>AO VIVO</span>
           </div>
         </div>
       </header>
 
       {/* Reconhecimento Individual de Quem Vai Cantar Neste Celular */}
-      <div className="bg-gradient-to-r from-neutral-900 via-neutral-900 to-rose-950/40 border-b border-neutral-800 px-4 py-2 flex items-center justify-between gap-2.5">
+      <div className="mx-3 mt-2.5 mb-2 px-3 py-2 bg-gradient-to-r from-neutral-900 via-neutral-900 to-rose-950/30 rounded-2xl border border-neutral-800 flex items-center justify-between gap-2.5 shadow-sm">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <div className="w-6 h-6 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
+          <div className="w-7 h-7 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
             <Mic2 className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
+            <div className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">
               Cantor neste celular:
             </div>
             <input
@@ -595,44 +607,44 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
               onChange={(e) => {
                 const val = e.target.value;
                 setGuestName(val);
-                localStorage.setItem('karaoke50_guest_name', val);
+                safeStorage.setItem('karaoke50_guest_name', val);
               }}
-              placeholder={`Convidado #${deviceId.slice(-4).toUpperCase()} (Toque para colocar seu nome)`}
-              className="w-full bg-transparent text-xs font-bold text-white placeholder-neutral-500 focus:outline-none focus:text-cyan-300"
+              placeholder={`Convidado #${deviceId.slice(-4).toUpperCase()} (digite seu nome)`}
+              className="w-full bg-neutral-950/80 border border-neutral-700/60 rounded-lg px-2 py-0.5 text-xs font-bold text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-400 focus:text-cyan-300 truncate transition-colors"
             />
           </div>
         </div>
-        <div className="text-[9px] font-mono text-cyan-300 bg-cyan-950/80 px-2 py-1 rounded-lg border border-cyan-800/80 shrink-0 font-bold">
+        <div className="text-[9px] font-mono text-cyan-300 bg-cyan-950/90 px-2 py-1 rounded-lg border border-cyan-800 shrink-0 font-bold whitespace-nowrap">
           ID: #{deviceId.slice(-4).toUpperCase()}
         </div>
       </div>
 
-      {/* 4 Main Tabs: Acervo YouTube | Fila em Tempo Real | Média de Pontuação | Reações Recebidas */}
-      <nav className="sticky top-[57px] z-30 bg-neutral-900 border-b border-neutral-800 grid grid-cols-4 text-xs font-bold text-center">
+      {/* 4 Main Tabs Switcher (Top Pills) */}
+      <div className="mx-3 mb-2 p-1 bg-neutral-900/90 rounded-2xl border border-neutral-800 grid grid-cols-4 gap-1 text-center shadow-sm">
         <button
           onClick={() => setActiveTab('acervo')}
-          className={`py-2.5 flex flex-col items-center gap-1 border-b-2 transition-all ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
             activeTab === 'acervo'
-              ? 'border-rose-500 text-rose-400 bg-neutral-950/50'
-              : 'border-transparent text-neutral-400 hover:text-white'
+              ? 'bg-rose-600 text-white font-bold shadow-sm'
+              : 'text-neutral-400 hover:text-white'
           }`}
         >
-          <Search className="w-4 h-4" />
-          <span className="text-[10px] font-bold">Acervo</span>
+          <Search className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-[11px] truncate">Músicas</span>
         </button>
 
         <button
           onClick={() => setActiveTab('fila')}
-          className={`py-2.5 flex flex-col items-center gap-1 border-b-2 transition-all relative ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all relative cursor-pointer ${
             activeTab === 'fila'
-              ? 'border-cyan-400 text-cyan-300 bg-neutral-950/50'
-              : 'border-transparent text-neutral-400 hover:text-white'
+              ? 'bg-cyan-600 text-white font-bold shadow-sm'
+              : 'text-neutral-400 hover:text-white'
           }`}
         >
-          <Users className="w-4 h-4" />
-          <span className="text-[10px] font-bold">Fila</span>
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-[11px] truncate">Fila</span>
           {upcomingQueue.length > 0 && (
-            <span className="absolute top-1 right-2 w-3.5 h-3.5 rounded-full bg-cyan-400 text-neutral-950 text-[8px] font-black flex items-center justify-center">
+            <span className="w-3.5 h-3.5 rounded-full bg-white text-neutral-950 text-[8px] font-black flex items-center justify-center shrink-0">
               {upcomingQueue.length}
             </span>
           )}
@@ -640,115 +652,133 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
         <button
           onClick={() => setActiveTab('pontuacao')}
-          className={`py-2.5 flex flex-col items-center gap-1 border-b-2 transition-all ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
             activeTab === 'pontuacao'
-              ? 'border-amber-400 text-amber-300 bg-neutral-950/50'
-              : 'border-transparent text-neutral-400 hover:text-white'
+              ? 'bg-amber-500 text-neutral-950 font-black shadow-sm'
+              : 'text-neutral-400 hover:text-white'
           }`}
         >
-          <Star className="w-4 h-4 text-amber-400" />
-          <span className="text-[10px] font-bold">Pontuação</span>
+          <Star className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-[11px] truncate">Votar</span>
         </button>
 
         <button
           onClick={() => setActiveTab('reacoes')}
-          className={`py-2.5 flex flex-col items-center gap-1 border-b-2 transition-all ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
             activeTab === 'reacoes'
-              ? 'border-rose-500 text-rose-400 bg-neutral-950/50'
-              : 'border-transparent text-neutral-400 hover:text-white'
+              ? 'bg-rose-500 text-white font-bold shadow-sm'
+              : 'text-neutral-400 hover:text-white'
           }`}
         >
-          <Flame className="w-4 h-4 text-rose-500" />
-          <span className="text-[10px] font-bold">Reações</span>
+          <Flame className="w-3.5 h-3.5 shrink-0" />
+          <span className="text-[11px] truncate">Reagir</span>
         </button>
-      </nav>
+      </div>
 
       {/* Floating feedback for reaction */}
       {lastReactionSent && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-bounce bg-neutral-900 border border-neutral-700 px-4 py-2 rounded-full shadow-2xl flex items-center gap-2">
-          <span className="text-2xl">{lastReactionSent}</span>
-          <span className="text-xs font-bold text-white">Enviado para a lateral do vídeo na TV!</span>
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-bounce bg-neutral-900 border border-neutral-700 px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 max-w-[90vw]">
+          <span className="text-2xl shrink-0">{lastReactionSent}</span>
+          <span className="text-xs font-bold text-white truncate">Reação enviada para o telão da TV!</span>
         </div>
       )}
 
       {/* Floating feedback for crowd vote */}
       {lastVoteFeedback && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-bounce bg-amber-950 border border-amber-600 px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 max-w-xs text-center">
-          <Star className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0" />
-          <span className="text-xs font-bold text-amber-200">{lastVoteFeedback}</span>
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-bounce bg-amber-950 border border-amber-600 px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 max-w-[90vw] text-center">
+          <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
+          <span className="text-xs font-bold text-amber-200 truncate">{lastVoteFeedback}</span>
         </div>
       )}
 
       {/* Success banner */}
       {successMessage && (
-        <div className="m-3 p-3 bg-emerald-950/90 border border-emerald-800 rounded-xl text-xs text-emerald-300 flex items-center gap-2 shadow-lg">
+        <div className="mx-3 mb-2 p-2.5 bg-emerald-950/90 border border-emerald-800 rounded-xl text-xs text-emerald-300 flex items-center gap-2 shadow-lg">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{successMessage}</span>
+          <span className="truncate">{successMessage}</span>
         </div>
       )}
 
-      {/* Intermission 10s Countdown Banner on Mobile */}
+      {/* Intermission Countdown Banner on Mobile */}
       {mobileIntermission.active && (
-        <div className="m-3 p-3.5 bg-gradient-to-r from-cyan-950 via-neutral-900 to-amber-950/80 border-2 border-cyan-400 rounded-2xl flex items-center justify-between gap-3 shadow-xl animate-fade-in">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-xl bg-cyan-400 text-neutral-950 flex flex-col items-center justify-center font-black shrink-0 shadow-md">
-              <span className="text-xl font-mono leading-none">{mobileIntermission.countdown}</span>
-              <span className="text-[8px] uppercase tracking-tighter">SEG</span>
+        <div className="mx-3 mb-2 p-3 bg-gradient-to-r from-cyan-950 via-neutral-900 to-amber-950/80 border-2 border-cyan-400 rounded-2xl flex items-center justify-between gap-2.5 shadow-xl animate-fade-in">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-cyan-400 text-neutral-950 flex flex-col items-center justify-center font-black shrink-0 shadow-md">
+              <span className="text-lg font-mono leading-none">{mobileIntermission.countdown}</span>
+              <span className="text-[7px] uppercase tracking-tighter">SEG</span>
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] uppercase font-black text-cyan-400 tracking-wider flex items-center gap-1">
+              <div className="text-[9px] uppercase font-black text-cyan-400 tracking-wider flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-400 animate-spin" />
                 <span>PRÓXIMO SHOW EM {mobileIntermission.countdown}s</span>
               </div>
               <div className="text-xs font-black text-white truncate">
                 {mobileIntermission.nextSinger || 'Próximo Cantor'}
               </div>
-              <div className="text-[11px] text-neutral-400 truncate">
+              <div className="text-[10px] text-neutral-400 truncate">
                 {mobileIntermission.nextSong ? `Música: ${mobileIntermission.nextSong}` : 'Prepare-se para o palco!'}
               </div>
             </div>
           </div>
-          <span className="text-[10px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/50 px-2 py-1 rounded-lg shrink-0">
+          <span className="text-[9px] font-bold text-amber-300 bg-amber-950/80 border border-amber-500/50 px-2 py-0.5 rounded-lg shrink-0">
             Ao Vivo
           </span>
         </div>
       )}
 
-      {/* Active singer mini-strip (always visible) */}
+      {/* Active singer card (Always visible & proportioned) + Quick Reactions */}
       {currentPlaying && (
-        <div className="m-3 p-3 rounded-2xl bg-neutral-900/90 border border-neutral-800 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {currentPlaying.thumbnail ? (
-              <img
-                src={currentPlaying.thumbnail}
-                alt={currentPlaying.songTitle}
-                className="w-10 h-10 rounded-xl object-cover shrink-0 border border-neutral-800"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-xl bg-rose-950/70 border border-rose-800 flex items-center justify-center text-rose-400 shrink-0">
-                <Music2 className="w-5 h-5 animate-pulse" />
+        <div className="mx-3 mb-2.5 p-3 rounded-2xl bg-neutral-900/95 border border-rose-900/40 shadow-sm space-y-2.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {currentPlaying.thumbnail ? (
+                <img
+                  src={currentPlaying.thumbnail}
+                  alt={currentPlaying.songTitle}
+                  className="w-11 h-11 rounded-xl object-cover shrink-0 border border-neutral-800"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-xl bg-rose-950/70 border border-rose-800 flex items-center justify-center text-rose-400 shrink-0">
+                  <Music2 className="w-5 h-5 animate-pulse" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[9px] uppercase font-black text-rose-400 tracking-wider flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                  <span className="truncate">NO PALCO AGORA NA TV</span>
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-white truncate leading-tight mt-0.5">
+                  {currentPlaying.songTitle}
+                </div>
+                <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+                  {currentPlaying.singerName}
+                </div>
               </div>
-            )}
-            <div className="min-w-0">
-              <div className="text-[9px] uppercase font-bold text-rose-400 tracking-wider flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                <span>CANTANDO AGORA NA TV</span>
-              </div>
-              <div className="text-xs font-bold text-white truncate">{currentPlaying.songTitle}</div>
-              <div className="text-[11px] text-neutral-400 truncate">{currentPlaying.singerName}</div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => setActiveTab('pontuacao')}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-neutral-950 text-[10px] font-black flex items-center gap-1 transition-all active:scale-95 shadow-sm shadow-amber-500/20 cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5 fill-neutral-950" />
+                <span>Dar Pontos</span>
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setActiveTab('pontuacao')}
-              className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-500/50 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
-            >
-              <Star className="w-3.5 h-3.5 fill-amber-400" />
-              <span>Dar Pontos</span>
-            </button>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">
-              NO PALCO
-            </span>
+
+          {/* Quick Reaction Bar integrated directly on stage card */}
+          <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between gap-1">
+            {reactions.map((r) => (
+              <button
+                key={r.type}
+                onClick={() => handleSendReaction(r.type, r.emoji)}
+                className="flex-1 py-1 bg-neutral-950 hover:bg-neutral-800 active:scale-90 border border-neutral-800 rounded-lg text-base flex items-center justify-center transition-transform cursor-pointer"
+                title={r.label}
+              >
+                <span>{r.emoji}</span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -777,16 +807,26 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
           {/* Search Input */}
           <div className="p-3">
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-neutral-500" />
+              <Search className="w-4 h-4 absolute left-3.5 top-3 text-neutral-500" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Pesquisar karaokê no YouTube (ex: CPM 22, Evidências...)"
-                className="w-full bg-neutral-900 border border-neutral-800 rounded-xl pl-10 pr-10 py-3 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-rose-500 transition-colors"
+                placeholder="Pesquisar karaokê no YouTube..."
+                className="w-full bg-neutral-900 border border-neutral-800 rounded-xl pl-9 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-rose-500 transition-colors"
               />
+              {search && !loadingYouTube && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="w-5 h-5 absolute right-3 top-2.5 rounded-full bg-neutral-800 text-neutral-400 hover:text-white text-[10px] flex items-center justify-center cursor-pointer"
+                  title="Limpar pesquisa"
+                >
+                  ✕
+                </button>
+              )}
               {loadingYouTube && (
-                <Loader2 className="w-4 h-4 absolute right-3.5 top-3.5 text-rose-500 animate-spin" />
+                <Loader2 className="w-4 h-4 absolute right-3 top-3 text-rose-500 animate-spin" />
               )}
             </div>
 
@@ -818,9 +858,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
             {youtubeVideos.map((video, idx) => (
               <div
                 key={`${video.youtubeId || video.id}-${idx}`}
-                className="p-3 rounded-2xl bg-neutral-900/70 border border-neutral-800 hover:border-neutral-700 flex items-center justify-between gap-3 transition-colors"
+                className="p-2.5 sm:p-3 rounded-2xl bg-neutral-900/70 border border-neutral-800 hover:border-neutral-700 flex items-center justify-between gap-2.5 sm:gap-3 transition-colors"
               >
-                <div className="relative w-16 h-12 rounded-lg overflow-hidden shrink-0 bg-neutral-950 border border-neutral-800">
+                <div className="relative w-14 sm:w-16 h-11 sm:h-12 rounded-lg overflow-hidden shrink-0 bg-neutral-950 border border-neutral-800">
                   <img
                     src={video.thumbnail}
                     alt={video.title}
@@ -834,12 +874,12 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-white truncate">{video.title}</div>
-                  <div className="text-[11px] text-neutral-400 truncate">{video.channel}</div>
+                  <div className="text-[10px] sm:text-[11px] text-neutral-400 truncate">{video.channel}</div>
                 </div>
 
                 <button
                   onClick={() => setModalSong(video)}
-                  className="py-1.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm shrink-0"
+                  className="py-1.5 px-2.5 sm:px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white font-bold text-xs flex items-center gap-1 shadow-sm shrink-0 cursor-pointer transition-transform"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Cantar</span>
@@ -980,7 +1020,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
                   value={guestName}
                   onChange={(e) => {
                     setGuestName(e.target.value);
-                    localStorage.setItem('karaoke50_guest_name', e.target.value);
+                    safeStorage.setItem('karaoke50_guest_name', e.target.value);
                   }}
                   placeholder={`Pessoa (Celular #${deviceId.slice(-4).toUpperCase()})`}
                   className="w-full bg-neutral-900 border border-neutral-700/80 rounded-lg px-2.5 py-1 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400"
@@ -991,9 +1031,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
                 onClick={() => {
                   const newId = `celular_${Math.random().toString(36).substring(2, 7)}_${Date.now().toString(36)}`;
                   setDeviceId(newId);
-                  localStorage.setItem('karaoke50_phone_voter_id', newId);
+                  safeStorage.setItem('karaoke50_phone_voter_id', newId);
                   setGuestName('');
-                  localStorage.removeItem('karaoke50_guest_name');
+                  safeStorage.removeItem('karaoke50_guest_name');
                   setLastVoteFeedback('📱 Novo perfil criado! Outra pessoa nesta mesa pode votar como pessoa diferente agora.');
                   setTimeout(() => setLastVoteFeedback(null), 4000);
                 }}
@@ -1063,10 +1103,10 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
               {/* Botão Especial Pontuação Máxima 200 Pts */}
               <button
                 onClick={() => handleSendCrowdVote(200)}
-                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 hover:from-amber-400 hover:to-yellow-300 active:scale-95 text-neutral-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30 cursor-pointer"
+                className="w-full py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 hover:from-amber-400 hover:to-yellow-300 active:scale-95 text-neutral-950 font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 cursor-pointer text-center"
               >
-                <Award className="w-4 h-4" />
-                <span>+200 Pts (Pontuação Máxima / Show Lendário!)</span>
+                <Award className="w-4 h-4 shrink-0" />
+                <span className="truncate">+200 Pts (Pontuação Máxima / Show!)</span>
               </button>
             </div>
           </div>
@@ -1116,25 +1156,69 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         </div>
       )}
 
-      {/* Bottom Sticky Reaction Quick Bar (Accessible from all tabs) */}
-      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800 px-3 py-2">
-        <div className="text-[10px] text-center text-neutral-400 mb-1 font-semibold uppercase tracking-wider flex items-center justify-center gap-1">
-          <Sparkles className="w-3 h-3 text-amber-400" />
-          <span>Reaja ao vivo na lateral da TV:</span>
+      {/* Fixed Bottom Navigation Bar - Ergonomic, 1-tap thumb navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-neutral-950/95 backdrop-blur-lg border-t border-neutral-800/80 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="grid grid-cols-4 gap-1.5 text-center">
+          <button
+            type="button"
+            onClick={() => setActiveTab('acervo')}
+            className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              activeTab === 'acervo'
+                ? 'bg-rose-600/20 text-rose-400 font-bold border border-rose-500/40 shadow-sm'
+                : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent'
+            }`}
+          >
+            <Search className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] tracking-tight">Músicas</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('fila')}
+            className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all relative cursor-pointer ${
+              activeTab === 'fila'
+                ? 'bg-cyan-600/20 text-cyan-400 font-bold border border-cyan-500/40 shadow-sm'
+                : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent'
+            }`}
+          >
+            <div className="relative">
+              <Users className="w-4 h-4 shrink-0" />
+              {upcomingQueue.length > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[15px] h-3.5 px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center shadow">
+                  {upcomingQueue.length}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] tracking-tight">Fila</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('pontuacao')}
+            className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              activeTab === 'pontuacao'
+                ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm'
+                : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent'
+            }`}
+          >
+            <Star className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] tracking-tight">Votar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('reacoes')}
+            className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+              activeTab === 'reacoes'
+                ? 'bg-rose-500/20 text-rose-300 font-bold border border-rose-500/40 shadow-sm'
+                : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent'
+            }`}
+          >
+            <Flame className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] tracking-tight">Reagir</span>
+          </button>
         </div>
-        <div className="flex items-center justify-between gap-1">
-          {reactions.map((r) => (
-            <button
-              key={r.type}
-              onClick={() => handleSendReaction(r.type, r.emoji)}
-              className="flex-1 py-1.5 bg-neutral-900 hover:bg-neutral-800 active:scale-90 border border-neutral-800 rounded-lg text-lg flex items-center justify-center transition-transform cursor-pointer"
-              title={r.label}
-            >
-              {r.emoji}
-            </button>
-          ))}
-        </div>
-      </div>
+      </nav>
 
       {/* Add To Queue Modal */}
       {modalSong && (

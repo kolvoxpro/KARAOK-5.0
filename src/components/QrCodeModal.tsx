@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { KaraokeEvent } from '../types';
 import { api } from '../services/api';
+import { safeStorage } from '../utils/storage';
 
 interface QrCodeModalProps {
   isOpen: boolean;
@@ -40,7 +41,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   const [modeTab, setModeTab] = useState<'cloud' | 'custom_image' | 'custom_url'>('cloud');
   const [customFullUrl, setCustomFullUrl] = useState('');
   const [customImage, setCustomImage] = useState<string>(() => {
-    return localStorage.getItem('karaoke50_custom_qr_image') || '';
+    return safeStorage.getItem('karaoke50_custom_qr_image') || '';
   });
   const [showDuringSongs, setShowDuringSongs] = useState<boolean>(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -49,12 +50,12 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Dynamic public shared Cloud Run URL (ais-pre allows any phone without developer account)
+  // Dynamic public shared URL using current active origin
   const getSharedCloudUrl = () => {
     if (typeof window !== 'undefined' && window.location.origin) {
-      return window.location.origin.replace('ais-dev-', 'ais-pre-');
+      return window.location.origin;
     }
-    return 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+    return '';
   };
 
   const defaultPublicUrl = getSharedCloudUrl();
@@ -62,14 +63,14 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   // Load existing network config and custom image
   useEffect(() => {
     if (isOpen) {
-      const storedUrl = localStorage.getItem('karaoke50_preferred_qr_url');
-      const storedImage = localStorage.getItem('karaoke50_custom_qr_image');
+      const storedUrl = safeStorage.getItem('karaoke50_preferred_qr_url');
+      const storedImage = safeStorage.getItem('karaoke50_custom_qr_image');
 
       if (storedImage && !storedImage.includes('qrcode_facil.png')) {
         setCustomImage(storedImage);
         setModeTab('custom_image');
       } else if (storedUrl && !storedUrl.includes('192.168.')) {
-        setCustomFullUrl(storedUrl.replace('ais-dev-', 'ais-pre-'));
+        setCustomFullUrl(storedUrl);
       }
 
       api.getNetworkInfo().then((info) => {
@@ -80,7 +81,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
           setModeTab('cloud');
         }
         if (info.customUrl && !info.customUrl.includes('192.168.')) {
-          setCustomFullUrl(info.customUrl.replace('ais-dev-', 'ais-pre-'));
+          setCustomFullUrl(info.customUrl);
         }
 
         if (info.showQrDuringSongs !== undefined) {
@@ -131,7 +132,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
       if (dataUrl) {
         setCustomImage(dataUrl);
         setModeTab('custom_image');
-        localStorage.setItem('karaoke50_custom_qr_image', dataUrl);
+        safeStorage.setItem('karaoke50_custom_qr_image', dataUrl);
       }
     };
     reader.readAsDataURL(file);
@@ -140,18 +141,18 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   const handleRemoveCustomImage = () => {
     setCustomImage('');
     setModeTab('cloud');
-    localStorage.removeItem('karaoke50_custom_qr_image');
+    safeStorage.removeItem('karaoke50_custom_qr_image');
   };
 
   const handleSaveAndBroadcast = async () => {
     const finalUrl = modeTab === 'custom_url' ? customFullUrl.trim() : effectiveBaseUrl;
     const finalImage = modeTab === 'custom_image' ? customImage : '';
 
-    localStorage.setItem('karaoke50_preferred_qr_url', finalUrl);
+    safeStorage.setItem('karaoke50_preferred_qr_url', finalUrl);
     if (finalImage) {
-      localStorage.setItem('karaoke50_custom_qr_image', finalImage);
+      safeStorage.setItem('karaoke50_custom_qr_image', finalImage);
     } else {
-      localStorage.removeItem('karaoke50_custom_qr_image');
+      safeStorage.removeItem('karaoke50_custom_qr_image');
     }
 
     await api.setCustomQrConfig({

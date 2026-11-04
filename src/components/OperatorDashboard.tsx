@@ -285,6 +285,14 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
           subtext: `${item.singerName} acabou de entrar na fila!`
         });
         setTimeout(() => setMobileActivityToast(null), 6000);
+      } else if (msg.type === 'REACTION_ADDED' && msg.data?.reaction) {
+        const r = msg.data.reaction;
+        setMobileActivityToast({
+          type: 'reaction',
+          text: `${r.emoji || '🔥'} Reação da plateia!`,
+          subtext: `${r.senderName || 'Convidado'} reagiu ao vivo`
+        });
+        setTimeout(() => setMobileActivityToast(null), 3500);
       } else if (msg.type === 'CROWD_VOTES_CLEARED' || msg.type === 'SONG_STARTED') {
         setCrowdVotes({
           totalVotes: 0,
@@ -380,53 +388,53 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col selection:bg-cyan-500 selection:text-black">
       {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-neutral-950/90 backdrop-blur-md border-b border-neutral-800 px-4 sm:px-6 py-3">
-        <div className="flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-neutral-950/95 backdrop-blur-md border-b border-neutral-800 px-2.5 py-1.5 sm:px-6 sm:py-3">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-4">
           {/* Brand & Event info */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-400 to-fuchsia-500 flex items-center justify-center text-neutral-950 font-black shadow-lg shadow-cyan-500/20">
-              <Mic2 className="w-5 h-5" />
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-gradient-to-tr from-cyan-400 to-fuchsia-500 flex items-center justify-center text-neutral-950 font-black shadow-md shadow-cyan-500/20 shrink-0">
+              <Mic2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold tracking-tight font-display text-white text-base">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="font-extrabold tracking-tight font-display text-white text-xs sm:text-base whitespace-nowrap">
                   KARAOKÊ <span className="text-cyan-400">5.0</span>
                 </span>
-                <span className="text-[10px] text-neutral-400 bg-neutral-900 border border-neutral-800 px-2 py-0.5 rounded font-mono">
-                  PAINEL OPERADOR
+                <span className="text-[9px] sm:text-[10px] text-neutral-400 bg-neutral-900 border border-neutral-800 px-1.5 py-0.5 rounded font-mono uppercase tracking-wider shrink-0">
+                  <span className="hidden sm:inline">PAINEL </span>OPERADOR
                 </span>
               </div>
-              <div className="text-xs text-neutral-400 flex items-center gap-2">
-                <span>{event?.title || 'KARAOKÊ SÁBADO'}</span>
+              <div className="text-[10px] sm:text-xs text-neutral-400 flex items-center gap-1 sm:gap-1.5 truncate">
+                <span className="truncate max-w-[80px] xs:max-w-[130px] sm:max-w-none">{event?.title || 'KARAOKÊ SÁBADO'}</span>
                 <span>·</span>
-                <span className="text-cyan-400 font-mono font-semibold">{event?.sessionCode || 'KARAOKE50'}</span>
+                <span className="text-cyan-400 font-mono font-semibold shrink-0">{event?.sessionCode || 'KARAOKE50'}</span>
               </div>
             </div>
           </div>
 
           {/* Quick Actions & Status */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             {/* Status Online/Offline */}
             <div
-              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+              className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                 isOnline
                   ? 'bg-emerald-950/40 border-emerald-800/80 text-emerald-400'
                   : 'bg-amber-950/40 border-amber-800/80 text-amber-400'
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span>{isOnline ? 'ONLINE' : 'OFFLINE LOCAL'}</span>
+              <span>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
             </div>
 
             {/* Contagem Ativa no Cabeçalho do Painel */}
             {isIntermission && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/90 border border-cyan-400 text-cyan-300 text-xs font-mono font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)] animate-pulse">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
-                <span>CONTAGEM: {intermissionCountdown}s</span>
+              <div className="flex items-center gap-1 sm:gap-2 px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-cyan-950/90 border border-cyan-400 text-cyan-300 text-[10px] sm:text-xs font-mono font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)] animate-pulse shrink-0">
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 animate-spin" />
+                <span>{intermissionCountdown}s</span>
                 {onSkipIntermission && (
                   <button
                     onClick={onSkipIntermission}
-                    className="ml-1 px-2 py-0.5 rounded bg-amber-400 hover:bg-amber-300 text-neutral-950 font-sans font-black text-[10px] uppercase cursor-pointer"
+                    className="px-1.5 py-0.5 rounded bg-amber-400 hover:bg-amber-300 text-neutral-950 font-sans font-black text-[9px] uppercase cursor-pointer"
                     title="Pular contagem e iniciar agora"
                   >
                     Tocar
@@ -438,46 +446,127 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
             {/* Mic scoring active indicator */}
             <button
               onClick={() => setMicModalOpen(true)}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shrink-0 ${
                 micActive
                   ? 'bg-cyan-950/80 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.3)]'
                   : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
               }`}
               title="Configurar entrada do microfone da mesa Bluetooth"
             >
-              <Mic2 className={`w-3.5 h-3.5 ${micActive ? 'text-cyan-400 animate-pulse' : ''}`} />
-              <span className="hidden md:inline">Mesa Mic:</span>
-              <span>{micActive ? `${vocalMetrics.volume}% VU` : 'Configurar'}</span>
+              <Mic2 className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${micActive ? 'text-cyan-400 animate-pulse' : ''}`} />
+              <span className="hidden lg:inline">Mesa Mic:</span>
+              <span>{micActive ? `${vocalMetrics.volume}%` : 'Mic'}</span>
             </button>
 
             {/* Open TV Screen Button */}
             <button
               onClick={onOpenPublicScreen}
-              className="px-3.5 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-neutral-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition-all"
+              className="px-2 py-1 sm:px-3.5 sm:py-1.5 rounded-lg sm:rounded-xl bg-cyan-400 hover:bg-cyan-300 text-neutral-950 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 shadow-md shadow-cyan-500/20 transition-all shrink-0 cursor-pointer"
+              title="Abrir Tela da TV e Monitor 2"
             >
-              <Tv className="w-3.5 h-3.5" />
-              <span>Modo TV (Monitor 2)</span>
+              <Tv className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden sm:inline">Modo TV (Monitor 2)</span>
+              <span className="sm:hidden">TV</span>
             </button>
 
             {/* QR Code Quick Button */}
             <button
               onClick={onOpenQrCode}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:from-fuchsia-500 hover:to-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-600/20 transition-all cursor-pointer"
+              className="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 hover:from-fuchsia-500 hover:to-rose-500 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 shadow-md shadow-rose-600/20 transition-all cursor-pointer shrink-0"
               title="Configurar e Gerar QR Code para Convidados"
             >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>QR Code Celular</span>
+              <QrCode className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden sm:inline">QR Code Celular</span>
+              <span className="sm:hidden">QR</span>
             </button>
 
             {/* Logout */}
             <button
               onClick={onLogout}
-              className="p-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 border border-neutral-800 transition-colors"
+              className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 border border-neutral-800 transition-colors shrink-0"
               title="Sair do Sistema"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
+        </div>
+
+        {/* Mobile Sub-Navigation Bar (< lg) */}
+        <div className="lg:hidden flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 mt-1 border-t border-neutral-800/60 text-xs">
+          <button
+            onClick={() => setActiveTab('dashboard')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'dashboard' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <Tv className="w-3 h-3" />
+            <span>Dashboard</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('queue')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'queue' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <ListMusic className="w-3 h-3" />
+            <span>Fila ({queue.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('songs')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'songs' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <Search className="w-3 h-3" />
+            <span>Buscar</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('playlists')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'playlists' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <PlaySquare className="w-3 h-3" />
+            <span>Playlists</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('stats')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'stats' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <BarChart3 className="w-3 h-3" />
+            <span>Estatísticas</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('customization')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'customization' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <Sliders className="w-3 h-3" />
+            <span>Ajustes</span>
+          </button>
+          {currentUser?.role === 'admin' && (
+            <button
+              onClick={() => setActiveTab('admin')}
+              className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+                activeTab === 'admin' ? 'bg-rose-500 text-neutral-950 font-bold' : 'text-rose-400 hover:text-rose-300 bg-neutral-900/60 border border-neutral-800/60'
+              }`}
+            >
+              <ShieldAlert className="w-3 h-3" />
+              <span>Admin</span>
+            </button>
+          )}
+          <button
+            onClick={() => setActiveTab('support')}
+            className={`px-2 py-0.5 rounded-lg font-semibold shrink-0 flex items-center gap-1 text-[11px] transition-colors ${
+              activeTab === 'support' ? 'bg-cyan-400 text-neutral-950 font-bold' : 'text-neutral-400 hover:text-white bg-neutral-900/60 border border-neutral-800/60'
+            }`}
+          >
+            <HelpCircle className="w-3 h-3" />
+            <span>Suporte</span>
+          </button>
         </div>
       </header>
 

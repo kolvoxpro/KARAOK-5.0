@@ -16,7 +16,8 @@ import {
   Youtube,
   Smartphone,
   QrCode as QrIcon,
-  Star
+  Star,
+  Play
 } from 'lucide-react';
 import { QueueItem, Song, LiveReaction, SystemSettings, KaraokeEvent, VocalMetrics } from '../types';
 import { VideoReactionsRightRail } from './VideoReactionsRightRail';
@@ -24,6 +25,7 @@ import { VocalScoreLiveMeter } from './VocalScoreLiveMeter';
 import { audioEngine } from '../services/audioEngine';
 import { api } from '../services/api';
 import { cloudSync } from '../services/cloudSync';
+import { safeStorage } from '../utils/storage';
 
 interface PublicScreenProps {
   currentQueueItem: QueueItem | null;
@@ -52,6 +54,7 @@ interface PublicScreenProps {
   onExitFullscreen?: () => void;
   onBack?: () => void;
   onSongEnded?: () => void;
+  onIntermissionEnded?: () => void;
   onOpenGuestMode?: () => void;
 }
 
@@ -73,34 +76,34 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   event,
   onBack,
   onSongEnded,
+  onIntermissionEnded,
   onOpenGuestMode
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [customQrImage, setCustomQrImage] = useState<string>(() => {
-    return localStorage.getItem('karaoke50_custom_qr_image') || '';
+    return safeStorage.getItem('karaoke50_custom_qr_image') || '';
   });
   const [showQrDuringSongs, setShowQrDuringSongs] = useState<boolean>(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [localIntermission, setLocalIntermission] = useState<boolean>(() => {
-    if (isIntermission) return true;
+    if (typeof isIntermission === 'boolean') return isIntermission;
     try {
-      const cached = localStorage.getItem('karaoke50_playback_sync');
+      const cached = safeStorage.getItem('karaoke50_playback_sync');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (typeof parsed.isIntermission === 'boolean') return parsed.isIntermission;
         if (parsed.isPlaying && parsed.currentTime > 5) return false;
       }
     } catch {}
-    // As requested: when opening public TV screen (?mode=public), always open 20s countdown before music starts
-    return true;
+    return false;
   });
   const [localCountdown, setLocalCountdown] = useState<number>(() => {
-    if (typeof intermissionCountdown === 'number' && intermissionCountdown > 0) return intermissionCountdown;
+    if (typeof intermissionCountdown === 'number') return intermissionCountdown;
     try {
-      const cached = localStorage.getItem('karaoke50_playback_sync');
+      const cached = safeStorage.getItem('karaoke50_playback_sync');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (typeof parsed.intermissionCountdown === 'number' && parsed.intermissionCountdown > 0) return parsed.intermissionCountdown;
+        if (typeof parsed.intermissionCountdown === 'number') return parsed.intermissionCountdown;
       }
     } catch {}
     return 20;
@@ -126,63 +129,191 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
   const effectiveNextQueue = localQueueItems.length > 0 ? localQueueItems : nextQueueItems;
 
-  useEffect(() => { setLocalIntermission(isIntermission); }, [isIntermission]);
-  useEffect(() => {
-    if (typeof intermissionCountdown === 'number') {
-      setLocalCountdown(intermissionCountdown);
-    }
-  }, [intermissionCountdown]);
+  const countdownFinishedSongIdRef = useRef<string | null>(null);
+  const lastActiveSongIdRef = useRef<string | null>(null);
+
   useEffect(() => { if (currentQueueItem) setLocalItem(currentQueueItem); }, [currentQueueItem]);
   useEffect(() => { setLocalIsPlaying(isPlaying); }, [isPlaying]);
   useEffect(() => { setLocalPlaybackTime(currentTime); }, [currentTime]);
   useEffect(() => { setLocalDuration(duration); }, [duration]);
   useEffect(() => { setLocalPitchShift(pitchShift); }, [pitchShift]);
 
-  const effectiveIsIntermission = isIntermission || localIntermission;
-  const effectiveCountdown = typeof localCountdown === 'number' && localIntermission ? localCountdown : (intermissionCountdown ?? 20);
   const activeItem = currentQueueItem || localItem;
-  const activeIsPlaying = isPlaying || localIsPlaying;
+
+  // Track song transitions so countdown is cleared only when the active song actually changes
+  useEffect(() => {
+    if (activeItem?.id) {
+      if (lastActiveSongIdRef.current && lastActiveSongIdRef.current !== activeItem.id) {
+        countdownFinishedSongIdRef.current = null;
+      }
+      lastActiveSongIdRef.current = activeItem.id;
+    }
+  }, [activeItem?.id]);
+
+  const isSongAlreadyPlaying = !!activeItem?.id && countdownFinishedSongIdRef.current === activeItem.id;
+
+  useEffect(() => {
+    if (typeof isIntermission === 'boolean') {
+      if (isSongAlreadyPlaying && isIntermission) {
+        return;
+      }
+      setLocalIntermission(isIntermission);
+    }
+  }, [isIntermission, isSongAlreadyPlaying]);
+
+  const lastExternalTickRef = useRef<number>(0);
+  const prevIntermissionCountdownRef = useRef<number>(intermissionCountdown);
+
+  useEffect(() => {
+    if (typeof intermissionCountdown === 'number') {
+      if (isSongAlreadyPlaying) {
+        setLocalCountdown(0);
+        return;
+      }
+      if (prevIntermissionCountdownRef.current !== intermissionCountdown) {
+        prevIntermissionCountdownRef.current = intermissionCountdown;
+        lastExternalTickRef.current = Date.now();
+        setLocalCountdown(intermissionCountdown);
+      }
+    }
+  }, [intermissionCountdown, isSongAlreadyPlaying]);
+
+  const effectiveIsIntermission = !isSongAlreadyPlaying && (isIntermission || localIntermission);
+  const effectiveCountdown = isSongAlreadyPlaying ? 0 : (typeof localCountdown === 'number' ? localCountdown : (intermissionCountdown ?? 0));
+  const activeIsPlaying = isSongAlreadyPlaying || isPlaying || localIsPlaying;
   const activeTime = typeof localPlaybackTime === 'number' && localPlaybackTime > 0 ? localPlaybackTime : currentTime;
   const activeDuration = localDuration || duration || activeItem?.duration || 210;
   const activePitchShift = localPitchShift !== undefined ? localPitchShift : pitchShift;
 
-  // Local autonomous ticker: guarantees the 20-second countdown runs and ends at 0 before starting music
+  // Autonomous countdown ticker: ensures countdown smoothly runs down to 0 and immediately proceeds with song
   useEffect(() => {
-    if (!effectiveIsIntermission) return;
+    if (isSongAlreadyPlaying || !effectiveIsIntermission) return;
     if (effectiveCountdown <= 0) {
+      if (activeItem?.id) {
+        countdownFinishedSongIdRef.current = activeItem.id;
+      }
       setLocalIntermission(false);
+      setLocalCountdown(0);
       setLocalIsPlaying(true);
+      onIntermissionEnded?.();
       return;
     }
 
     const timer = setInterval(() => {
+      // If external master recently sent a tick (< 1600ms), let external master drive the countdown
+      if (Date.now() - lastExternalTickRef.current < 1600) {
+        return;
+      }
+
       setLocalCountdown((prev) => {
-        if (prev <= 1) {
+        const currentVal = typeof prev === 'number' ? prev : 20;
+        const next = Math.max(0, currentVal - 1);
+        if (next <= 0) {
           clearInterval(timer);
+          if (activeItem?.id) {
+            countdownFinishedSongIdRef.current = activeItem.id;
+          }
           setLocalIntermission(false);
+          setLocalCountdown(0);
           setLocalIsPlaying(true);
+          onIntermissionEnded?.();
           try {
             if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
               const ch = new BroadcastChannel('karaoke50_channel');
               ch.postMessage({ type: 'INTERMISSION_ENDED' });
+              if (activeItem) {
+                ch.postMessage({
+                  type: 'SONG_STARTED',
+                  data: {
+                    songId: activeItem.id,
+                    singerName: activeItem.singerName,
+                    songTitle: activeItem.songTitle,
+                    youtubeId: activeItem.youtubeId,
+                    isPlaying: true
+                  }
+                });
+              }
               ch.close();
             }
             cloudSync.publish('INTERMISSION_ENDED', {});
+            if (activeItem) {
+              cloudSync.publish('SONG_STARTED', {
+                songId: activeItem.id,
+                singerName: activeItem.singerName,
+                songTitle: activeItem.songTitle,
+                youtubeId: activeItem.youtubeId,
+                isPlaying: true
+              });
+            }
           } catch {}
           return 0;
         }
-        return prev - 1;
+        return next;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [effectiveIsIntermission, effectiveCountdown <= 0]);
+  }, [effectiveIsIntermission, effectiveCountdown <= 0, activeItem?.id, isSongAlreadyPlaying]);
+
+  // Skip countdown and start singing immediately
+  const handleSkipCountdown = () => {
+    if (activeItem?.id) {
+      countdownFinishedSongIdRef.current = activeItem.id;
+    }
+    setLocalIntermission(false);
+    setLocalCountdown(0);
+    setLocalIsPlaying(true);
+    onIntermissionEnded?.();
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const ch = new BroadcastChannel('karaoke50_channel');
+        ch.postMessage({ type: 'INTERMISSION_ENDED' });
+        ch.postMessage({ type: 'SKIP_INTERMISSION' });
+        if (activeItem) {
+          ch.postMessage({
+            type: 'SONG_STARTED',
+            data: {
+              songId: activeItem.id,
+              singerName: activeItem.singerName,
+              songTitle: activeItem.songTitle,
+              youtubeId: activeItem.youtubeId,
+              isPlaying: true
+            }
+          });
+        }
+        ch.close();
+      }
+      cloudSync.publish('INTERMISSION_ENDED', {});
+      cloudSync.publish('SKIP_INTERMISSION', {});
+      if (activeItem) {
+        cloudSync.publish('SONG_STARTED', {
+          songId: activeItem.id,
+          singerName: activeItem.singerName,
+          songTitle: activeItem.songTitle,
+          youtubeId: activeItem.youtubeId,
+          isPlaying: true
+        });
+      }
+    } catch {}
+  };
+
+  // Autonomous playback timer: when playing and not in intermission, ensure progress bar advances smoothly
+  useEffect(() => {
+    if (!activeIsPlaying || effectiveIsIntermission) return;
+    const progressTimer = setInterval(() => {
+      setLocalPlaybackTime((prev) => {
+        const next = (prev || 0) + 1;
+        return next >= activeDuration ? activeDuration : next;
+      });
+    }, 1000);
+    return () => clearInterval(progressTimer);
+  }, [activeIsPlaying, effectiveIsIntermission, activeDuration]);
 
   const getSharedCloudUrl = () => {
     if (typeof window !== 'undefined' && window.location.origin) {
-      return window.location.origin.replace('ais-dev-', 'ais-pre-');
+      return window.location.origin;
     }
-    return 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+    return '';
   };
 
   const publicSharedCloudUrl = getSharedCloudUrl();
@@ -192,14 +323,41 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   });
 
   useEffect(() => {
-    // 1. Check local storage first
-    const stored = localStorage.getItem('karaoke50_preferred_qr_url');
-    const storedImg = localStorage.getItem('karaoke50_custom_qr_image');
+    // 1. Initial realtime state fetch for instant sync on TV screen mount
+    const fetchInitialSystemState = async () => {
+      try {
+        const state = await api.getRealtimeState();
+        if (state) {
+          if (Array.isArray(state.queue) && state.queue.length > 0) {
+            const waiting = state.queue.filter((q) => q.status !== 'finished');
+            setLocalQueueItems(waiting);
+            const first = state.queue.find((q) => q.status === 'playing') || state.queue[0];
+            if (first && !currentQueueItem) {
+              setLocalItem(first);
+            }
+          }
+          if (state.crowdVotes && typeof state.crowdVotes.averageScore === 'number') {
+            setCrowdVotes({
+              totalVotes: state.crowdVotes.totalVotes || 0,
+              averageScore: state.crowdVotes.averageScore
+            });
+          }
+        }
+      } catch {}
+    };
+    fetchInitialSystemState();
+
+    // 2. Background polling fallback for continuous TV sync
+    const syncInterval = setInterval(fetchInitialSystemState, 3000);
+
+    // 3. Check local storage first
+    const stored = safeStorage.getItem('karaoke50_preferred_qr_url');
+    const storedImg = safeStorage.getItem('karaoke50_custom_qr_image');
     if (storedImg && !storedImg.includes('qrcode_facil.png')) {
       setCustomQrImage(storedImg);
     }
     if (stored && !stored.includes('192.168.') && !stored.includes('localhost')) {
-      setPublicBaseUrl(stored.replace('ais-dev-', 'ais-pre-'));
+      setPublicBaseUrl(stored);
     }
 
     api.getNetworkInfo().then((info) => {
@@ -212,13 +370,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setShowQrDuringSongs(info.showQrDuringSongs);
       }
       const rawUrl = info?.customUrl || stored || info?.recommendedUrl || publicSharedCloudUrl;
-      const cleanUrl = rawUrl.replace('ais-dev-', 'ais-pre-');
-      setPublicBaseUrl(cleanUrl);
+      setPublicBaseUrl(rawUrl);
     });
 
+    let ch: BroadcastChannel | null = null;
     // Listen to real-time QR code URL updates from Operator
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      const ch = new BroadcastChannel('karaoke50_channel');
+      ch = new BroadcastChannel('karaoke50_channel');
       ch.onmessage = (e) => {
         if (e.data?.type === 'QR_URL_UPDATED' && e.data?.data?.url) {
           setPublicBaseUrl(e.data.data.url);
@@ -233,13 +391,17 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         } else if (e.data?.type === 'PING_PUBLIC_SCREEN') {
           try {
             const now = Date.now();
-            localStorage.setItem('karaoke50_public_screen_active', now.toString());
-            ch.postMessage({ type: 'PUBLIC_SCREEN_HEARTBEAT', data: { timestamp: now } });
+            safeStorage.setItem('karaoke50_public_screen_active', now.toString());
+            ch?.postMessage({ type: 'PUBLIC_SCREEN_HEARTBEAT', data: { timestamp: now } });
           } catch {}
         }
       };
-      return () => ch.close();
     }
+
+    return () => {
+      clearInterval(syncInterval);
+      if (ch) ch.close();
+    };
   }, []);
 
   // Announce active presence of Monitor 2 (Tela Pública) so Operator Dashboard silences duplicate audio
@@ -247,7 +409,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     const notifyPresence = () => {
       const now = Date.now();
       try {
-        localStorage.setItem('karaoke50_public_screen_active', now.toString());
+        safeStorage.setItem('karaoke50_public_screen_active', now.toString());
         if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
           const ch = new BroadcastChannel('karaoke50_channel');
           ch.postMessage({ type: 'PUBLIC_SCREEN_HEARTBEAT', data: { timestamp: now } });
@@ -262,7 +424,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
     const handleClosed = () => {
       try {
-        localStorage.removeItem('karaoke50_public_screen_active');
+        safeStorage.removeItem('karaoke50_public_screen_active');
         if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
           const ch = new BroadcastChannel('karaoke50_channel');
           ch.postMessage({ type: 'PUBLIC_SCREEN_CLOSED' });
@@ -396,6 +558,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             });
           }
         } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+          lastExternalTickRef.current = Date.now();
           setLocalIntermission(true);
           setLocalIsPlaying(false);
           if (typeof data?.countdown === 'number') {
@@ -411,11 +574,15 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           }
         } else if (type === 'INTERMISSION_ENDED') {
           setLocalIntermission(false);
+          setLocalCountdown(0);
         } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
           if (typeof data.isIntermission === 'boolean') {
             setLocalIntermission(data.isIntermission);
           }
           if (typeof data.intermissionCountdown === 'number') {
+            if (data.isIntermission) {
+              lastExternalTickRef.current = Date.now();
+            }
             setLocalCountdown(data.intermissionCountdown);
           }
           if (typeof data.isPlaying === 'boolean') {
@@ -613,6 +780,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           });
         }
       } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+        lastExternalTickRef.current = Date.now();
         setLocalIntermission(true);
         setLocalIsPlaying(false);
         if (typeof data?.countdown === 'number') {
@@ -628,11 +796,15 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         }
       } else if (type === 'INTERMISSION_ENDED') {
         setLocalIntermission(false);
+        setLocalCountdown(0);
       } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
         if (typeof data.isIntermission === 'boolean') {
           setLocalIntermission(data.isIntermission);
         }
         if (typeof data.intermissionCountdown === 'number') {
+          if (data.isIntermission) {
+            lastExternalTickRef.current = Date.now();
+          }
           setLocalCountdown(data.intermissionCountdown);
         }
         if (typeof data.isPlaying === 'boolean') {
@@ -771,6 +943,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         // YT Player State: 0 means video has ended
         if (data?.event === 'onStateChange' && data?.info === 0) {
+          countdownFinishedSongIdRef.current = null;
           setLocalIntermission(true);
           setLocalCountdown(20);
           setLocalIsPlaying(false);
@@ -802,7 +975,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       }
     };
 
-    if (isPlaying && !effectiveIsIntermission) {
+    if (activeIsPlaying && !effectiveIsIntermission) {
       sendPlayerCommand('playVideo');
       const timer = setTimeout(() => sendPlayerCommand('playVideo'), 350);
       const timer2 = setTimeout(() => sendPlayerCommand('playVideo'), 900);
@@ -813,13 +986,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     } else {
       sendPlayerCommand('pauseVideo');
     }
-  }, [isPlaying, effectiveIsIntermission, currentQueueItem?.id, currentQueueItem?.youtubeId]);
+  }, [activeIsPlaying, effectiveIsIntermission, activeItem?.id, activeItem?.youtubeId]);
 
   // Unlock browser audio context / autoplay policy on initial click or keypress
   useEffect(() => {
     const handleUserInteraction = () => {
       const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
-      if (iframe && iframe.contentWindow && isPlaying) {
+      if (iframe && iframe.contentWindow && activeIsPlaying) {
         iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
       }
     };
@@ -829,7 +1002,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       window.removeEventListener('click', handleUserInteraction);
       window.removeEventListener('keydown', handleUserInteraction);
     };
-  }, [isPlaying]);
+  }, [activeIsPlaying]);
 
   // Find active synchronized lyric if local song exists
   const lyrics = currentSong?.lyrics || [];
@@ -1006,9 +1179,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             </h1>
 
             {/* Giant Circular Countdown Timer */}
-            <div className="relative inline-flex items-center justify-center my-6">
+            <div
+              onClick={handleSkipCountdown}
+              className="relative inline-flex items-center justify-center my-6 cursor-pointer group"
+              title="Clique para tocar agora (pular contagem)"
+            >
               <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full border-4 ${effectiveCountdown <= 5 ? 'border-amber-400/40 animate-ping' : 'border-cyan-400/30 animate-pulse'} absolute pointer-events-none`} />
-              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full bg-neutral-950/95 border-4 ${effectiveCountdown <= 5 ? 'border-amber-400 shadow-[0_0_100px_rgba(251,191,36,0.8)]' : 'border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.8)]'} flex flex-col items-center justify-center relative`}>
+              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full bg-neutral-950/95 border-4 ${effectiveCountdown <= 5 ? 'border-amber-400 shadow-[0_0_100px_rgba(251,191,36,0.8)]' : 'border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.8)]'} flex flex-col items-center justify-center relative group-hover:scale-105 transition-transform`}>
                 {/* SVG Progress Ring */}
                 <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-2" viewBox="0 0 100 100">
                   <circle cx="50" cy="50" r="44" className="stroke-neutral-800/80" strokeWidth="5" fill="transparent" />
@@ -1033,8 +1210,18 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-neutral-900/90 border border-neutral-700/80 text-cyan-300 text-xs font-bold shadow-lg">
-              <span>Passando automaticamente para a próxima música da fila</span>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                onClick={handleSkipCountdown}
+                className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-neutral-950 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 shadow-xl shadow-cyan-500/25 cursor-pointer active:scale-95 transition-all"
+                title="Começar música agora sem esperar a contagem"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Começar Agora (Pular {effectiveCountdown}s)</span>
+              </button>
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-neutral-900/90 border border-neutral-700/80 text-cyan-300 text-xs font-bold shadow-lg">
+                <span>Passando automaticamente para a próxima música da fila</span>
+              </div>
             </div>
 
             {(() => {
@@ -1126,9 +1313,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {nextQueueItems[0] && (
+            {effectiveNextQueue[0] && (
               <div className="text-sm font-semibold text-neutral-400">
-                A seguir: <strong className="text-white">{nextQueueItems[0].singerName}</strong> ({nextQueueItems[0].songTitle})
+                A seguir: <strong className="text-white">{effectiveNextQueue[0].singerName}</strong> ({effectiveNextQueue[0].songTitle})
               </div>
             )}
           </div>
@@ -1180,7 +1367,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                 </div>
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-950/80 border border-rose-500/40 text-rose-300 font-mono text-xs font-bold shadow-md">
                   <Flame className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-                  <span>+{reactions.length}</span>
+                  <span>+{liveReactionsTotal}</span>
                 </div>
               </div>
             </div>
@@ -1198,7 +1385,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                   sandbox="allow-scripts allow-same-origin allow-presentation allow-forms allow-popups"
                   onLoad={() => {
                     const iframe = document.getElementById('karaoke-youtube-player') as HTMLIFrameElement | null;
-                    if (iframe?.contentWindow && !effectiveIsIntermission && isPlaying) {
+                    if (iframe?.contentWindow && !effectiveIsIntermission && activeIsPlaying) {
                       setTimeout(() => {
                         iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: '' }), '*');
                       }, 250);
@@ -1309,9 +1496,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             <Users className="w-3.5 h-3.5" />
             <span>Na Fila:</span>
           </span>
-          {nextQueueItems.length > 0 ? (
+          {effectiveNextQueue.length > 0 ? (
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-              {nextQueueItems.slice(0, 3).map((item, i) => (
+              {effectiveNextQueue.slice(0, 3).map((item, i) => (
                 <div
                   key={`${item.id}-${i}`}
                   className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-neutral-900 border border-neutral-800"
@@ -1321,8 +1508,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                   <span className="text-neutral-400 truncate max-w-[120px]">({item.songTitle})</span>
                 </div>
               ))}
-              {nextQueueItems.length > 3 && (
-                <span className="text-neutral-400 font-bold">+{nextQueueItems.length - 3} mais</span>
+              {effectiveNextQueue.length > 3 && (
+                <span className="text-neutral-400 font-bold">+{effectiveNextQueue.length - 3} mais</span>
               )}
             </div>
           ) : (
@@ -1347,6 +1534,23 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             <Smartphone className="w-4 h-4" />
             <span>Pedir Música • Emojis • Dar Pontos</span>
           </button>
+        </div>
+      )}
+
+      {/* Floating notification when audience adds song via mobile */}
+      {mobileSongAlert && (
+        <div className="fixed bottom-16 left-8 z-50 animate-bounce bg-neutral-950/95 border-2 border-cyan-400 text-white px-5 py-3 rounded-2xl shadow-2xl shadow-cyan-500/40 flex items-center gap-3 max-w-md backdrop-blur-md">
+          <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-700 flex items-center justify-center text-cyan-400 shrink-0">
+            <Smartphone className="w-5 h-5 text-cyan-400" />
+          </div>
+          <div className="min-w-0 text-left">
+            <div className="text-xs font-black text-cyan-300 uppercase tracking-wide truncate">
+              📱 Pedido pelo Celular!
+            </div>
+            <div className="text-sm font-bold text-white truncate">
+              {mobileSongAlert.singer}: <span className="text-cyan-400">{mobileSongAlert.title}</span>
+            </div>
+          </div>
         </div>
       )}
     </div>

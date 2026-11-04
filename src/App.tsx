@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { api } from './services/api';
 import { audioEngine } from './services/audioEngine';
 import { cloudSync } from './services/cloudSync';
+import { safeStorage } from './utils/storage';
 import {
   User,
   Song,
@@ -41,17 +42,15 @@ export default function App() {
     if (typeof window === 'undefined') return 'landing';
     const params = new URLSearchParams(window.location.search);
     const mode = params.get('mode');
-    const isMobile = (
-      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-      window.innerWidth <= 768
-    );
+    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     if (mode === 'mobile' || mode === 'convidado' || mode === 'guest') return 'mobile';
     if (mode === 'public' || mode === 'publico' || mode === 'plateia') {
       const wantsTv = params.get('tv') === '1' || params.get('screen') === '1';
-      return (isMobile && !wantsTv) ? 'mobile' : 'public';
+      return wantsTv ? 'public' : 'mobile';
     }
     if (mode === 'operator' || mode === 'admin') return 'operator';
-    if (isMobile) return 'mobile';
+    if (mode === 'landing') return 'landing';
+    if (isMobileDevice) return 'mobile';
     return 'landing';
   });
 
@@ -155,7 +154,7 @@ export default function App() {
 
   const [isSecondMonitorOpen, setIsSecondMonitorOpen] = useState<boolean>(() => {
     try {
-      const raw = localStorage.getItem('karaoke50_public_screen_active');
+      const raw = safeStorage.getItem('karaoke50_public_screen_active');
       return !!(raw && Date.now() - Number(raw) < 4000);
     } catch {
       return false;
@@ -166,16 +165,13 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const mode = params.get('mode');
-    const isMobile = typeof window !== 'undefined' && (
-      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-      window.innerWidth <= 768
-    );
+    const isMobileDevice = typeof window !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
 
     if (mode === 'mobile' || mode === 'convidado' || mode === 'guest') {
       setCurrentView('mobile');
     } else if (mode === 'public' || mode === 'publico' || mode === 'plateia') {
       const wantsTv = params.get('tv') === '1' || params.get('screen') === '1';
-      if (isMobile && !wantsTv) {
+      if (!wantsTv) {
         setCurrentView('mobile');
       } else {
         setCurrentView('public');
@@ -185,7 +181,7 @@ export default function App() {
         setPlaybackTime(0);
 
         try {
-          const cached = localStorage.getItem('karaoke50_playback_sync');
+          const cached = safeStorage.getItem('karaoke50_playback_sync');
           if (cached) {
             const parsed = JSON.parse(cached);
             if (Date.now() - (parsed.timestamp || 0) < 300000) {
@@ -216,7 +212,9 @@ export default function App() {
       setDualMonitorGuideOpen(true);
     } else if (mode === 'operator' || mode === 'admin') {
       setCurrentView('operator');
-    } else if (isMobile) {
+    } else if (mode === 'landing') {
+      setCurrentView('landing');
+    } else if (isMobileDevice) {
       setCurrentView('mobile');
     }
 
@@ -346,8 +344,10 @@ export default function App() {
             audioEngine.setVolume(data.volume);
           }
           if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
-          if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
-          if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+          if (!countdownTimerRef.current) {
+            if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+            if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+          }
           if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
           if (data.lastScoreData) setLastScoreData(data.lastScoreData);
           if (Array.isArray(data.queue)) {
@@ -483,12 +483,14 @@ export default function App() {
       } else if (e.key === 'karaoke50_playback_sync' && e.newValue) {
         try {
           const p = JSON.parse(e.newValue);
-          if (typeof p.isPlaying === 'boolean') setIsPlaying(p.isPlaying);
-          if (typeof p.isIntermission === 'boolean') setIsIntermission(p.isIntermission);
-          if (typeof p.intermissionCountdown === 'number') setIntermissionCountdown(p.intermissionCountdown);
-          if (typeof p.showingScore === 'boolean') setShowingScore(p.showingScore);
-          if (typeof p.currentTime === 'number') setPlaybackTime(p.currentTime);
-          if (Array.isArray(p.queue)) setQueue(p.queue);
+          if (!countdownTimerRef.current) {
+            if (typeof p.isPlaying === 'boolean') setIsPlaying(p.isPlaying);
+            if (typeof p.isIntermission === 'boolean') setIsIntermission(p.isIntermission);
+            if (typeof p.intermissionCountdown === 'number') setIntermissionCountdown(p.intermissionCountdown);
+            if (typeof p.showingScore === 'boolean') setShowingScore(p.showingScore);
+            if (typeof p.currentTime === 'number') setPlaybackTime(p.currentTime);
+            if (Array.isArray(p.queue)) setQueue(p.queue);
+          }
         } catch {}
       } else if (e.key === 'karaoke50_public_screen_active') {
         setIsSecondMonitorOpen(!!e.newValue);
@@ -646,8 +648,10 @@ export default function App() {
           audioEngine.setVolume(data.volume);
         }
         if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
-        if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
-        if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+        if (!countdownTimerRef.current) {
+          if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+          if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+        }
         if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
         if (data.lastScoreData) setLastScoreData(data.lastScoreData);
         if (Array.isArray(data.queue)) {
@@ -712,23 +716,31 @@ export default function App() {
       } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
         setQueue(data);
       } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
-        setIsIntermission(true);
-        if (typeof data?.countdown === 'number') {
-          setIntermissionCountdown(data.countdown);
-        }
-        if (data?.currentSongId) {
-          setQueue((prev) =>
-            prev.map((q) =>
-              q.id === data.currentSongId
-                ? { ...q, status: 'playing' }
-                : q.status === 'playing'
-                ? { ...q, status: 'waiting' }
-                : q
-            )
-          );
+        if (!countdownTimerRef.current) {
+          setIsIntermission(true);
+          if (typeof data?.countdown === 'number') {
+            setIntermissionCountdown(data.countdown);
+          }
+          if (data?.currentSongId) {
+            setQueue((prev) => {
+              if (prev.some((q) => q.id === data.currentSongId && q.status === 'playing')) return prev;
+              return prev.map((q) =>
+                q.id === data.currentSongId
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'waiting' }
+                  : q
+              );
+            });
+          }
         }
       } else if (type === 'INTERMISSION_ENDED') {
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
         setIsIntermission(false);
+        setIntermissionCountdown(0);
       } else if (type === 'SONG_ENDED') {
         handleSongEnded();
       } else if (type === 'SKIP_INTERMISSION') {
@@ -898,7 +910,7 @@ export default function App() {
     cloudSync.publish('PLAYBACK_STATE_SYNC', stateData);
 
     try {
-      localStorage.setItem('karaoke50_playback_sync', JSON.stringify(stateData));
+      safeStorage.setItem('karaoke50_playback_sync', JSON.stringify(stateData));
     } catch {}
   };
 
@@ -908,6 +920,8 @@ export default function App() {
 
   // Start any song with the synchronized countdown across all monitors (Monitor 1 & Monitor 2 / Telão)
   const startSongWithCountdown = (targetItem: QueueItem, currentQueueState?: QueueItem[], keepScoreShowing: boolean = false) => {
+    if (!targetItem) return;
+
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
@@ -964,10 +978,11 @@ export default function App() {
     let counter = initialCountdown;
     countdownTimerRef.current = setInterval(() => {
       counter -= 1;
-      setIntermissionCountdown(counter);
+      const currentCount = Math.max(0, counter);
+      setIntermissionCountdown(currentCount);
 
       const tickData = {
-        countdown: counter,
+        countdown: currentCount,
         nextSinger: targetItem.singerName,
         nextSong: targetItem.songTitle,
         currentSongId: targetItem.id
@@ -982,8 +997,8 @@ export default function App() {
         isPlaying: false,
         currentTime: 0,
         currentSongId: targetItem.id,
-        isIntermission: true,
-        intermissionCountdown: counter,
+        isIntermission: counter > 0,
+        intermissionCountdown: currentCount,
         showingScore: keepScoreShowing,
         queue: updatedQueue
       });
@@ -992,6 +1007,7 @@ export default function App() {
         clearInterval(countdownTimerRef.current);
         countdownTimerRef.current = null;
         setIsIntermission(false);
+        setIntermissionCountdown(0);
         setShowingScore(false);
 
         if (syncChannel) {
@@ -1175,6 +1191,7 @@ export default function App() {
       countdownTimerRef.current = null;
     }
     setIsIntermission(false);
+    setIntermissionCountdown(0);
     setShowingScore(false);
     if (syncChannel) {
       syncChannel.postMessage({ type: 'INTERMISSION_ENDED' });
@@ -1182,7 +1199,7 @@ export default function App() {
     cloudSync.publish('INTERMISSION_ENDED', {});
 
     if (queue.length > 0) {
-      const nextSingerItem = queue.find((q) => q.status !== 'finished') || queue[0];
+      const nextSingerItem = queue.find((q) => q.status === 'playing') || queue.find((q) => q.status !== 'finished') || queue[0];
       api.updateQueueItem(nextSingerItem.id, { status: 'playing' });
       const updatedQueue = queue.map((item) =>
         item.id === nextSingerItem.id ? { ...item, status: 'playing' as const } : item
@@ -1197,6 +1214,7 @@ export default function App() {
       setDuration(nextSingerItem.duration || 210);
       setIsPlaying(true);
       isTransitioningRef.current = false;
+      hasEverStartedRef.current = nextSingerItem.id;
 
       const zeroCounts = { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 };
       setReactionCounts(zeroCounts);
@@ -1424,12 +1442,12 @@ export default function App() {
       startSongWithCountdown(targetItem);
     }
 
-    const win = window.open(`${baseUrl}?mode=public`, 'KaraokePublicWindow', 'width=1920,height=1080');
+    const win = window.open(`${baseUrl}?mode=public&tv=1`, 'KaraokePublicWindow', 'width=1920,height=1080');
     if (win) {
       publicWindowRef.current = win;
       setIsSecondMonitorOpen(true);
       try {
-        localStorage.setItem('karaoke50_public_screen_active', Date.now().toString());
+        safeStorage.setItem('karaoke50_public_screen_active', Date.now().toString());
       } catch {}
     } else {
       setCurrentView('public');
@@ -1461,7 +1479,7 @@ export default function App() {
       const isWinOpen = !!(publicWindowRef.current && !publicWindowRef.current.closed);
       let isStorageActive = false;
       try {
-        const raw = localStorage.getItem('karaoke50_public_screen_active');
+        const raw = safeStorage.getItem('karaoke50_public_screen_active');
         isStorageActive = !!(raw && Date.now() - Number(raw) < 4000);
       } catch {}
       const isOpen = isWinOpen || isStorageActive;
@@ -1492,6 +1510,22 @@ export default function App() {
         settings={settings}
         event={event}
         onSongEnded={handleSongEnded}
+        onIntermissionEnded={() => {
+          setIsIntermission(false);
+          setIntermissionCountdown(0);
+          setIsPlaying(true);
+          if (currentQueueItem && currentQueueItem.status !== 'playing') {
+            setQueue((prev) =>
+              prev.map((q) =>
+                q.id === currentQueueItem.id
+                  ? { ...q, status: 'playing' }
+                  : q.status === 'playing'
+                  ? { ...q, status: 'finished' }
+                  : q
+              )
+            );
+          }
+        }}
         onOpenGuestMode={() => setCurrentView('mobile')}
         onBack={() => {
           if (window.location.search.includes('mode=public')) {
@@ -1511,6 +1545,7 @@ export default function App() {
         event={event}
         onBackToOperator={() => setCurrentView('operator')}
         onOpenTvScreen={() => setCurrentView('public')}
+        onBackToLanding={() => setCurrentView('landing')}
         onSongAdded={async () => {
           const q = await api.getQueue();
           setQueue(q);

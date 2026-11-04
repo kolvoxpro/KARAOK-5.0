@@ -13,6 +13,8 @@ function getTopicName(sessionCode = DEFAULT_SESSION): string {
   return `karaoke50_${APPLET_ID.slice(0, 8)}_${cleanCode}`;
 }
 
+import { safeStorage } from '../utils/storage';
+
 export interface SyncMessage {
   type: string;
   data: any;
@@ -286,22 +288,40 @@ class CloudSyncService {
       } catch {}
     }
 
+    // 3. LocalStorage update to trigger storage events across windows/monitors instantly
+    try {
+      if (type === 'REACTION_ADDED' && data?.reaction) {
+        safeStorage.setItem('karaoke50_live_reaction', JSON.stringify({ reaction: data.reaction, timestamp: Date.now() }));
+      } else if (type === 'CROWD_VOTE_ADDED' && data) {
+        safeStorage.setItem('karaoke50_live_crowd_vote', JSON.stringify({ ...data, timestamp: Date.now() }));
+      } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
+        safeStorage.setItem('karaoke50_offline_queue', JSON.stringify(data));
+      } else if (type === 'SONG_QUEUED' && data?.item) {
+        try {
+          const raw = safeStorage.getItem('karaoke50_offline_queue');
+          const current = raw ? JSON.parse(raw) : [];
+          if (Array.isArray(current) && !current.some((q) => q.id === data.item.id)) {
+            safeStorage.setItem('karaoke50_offline_queue', JSON.stringify([...current, data.item]));
+          }
+        } catch {}
+      }
+    } catch {}
+
     const jsonString = JSON.stringify(payload);
 
-    // 3. Publish to Global Cloud Relay (ntfy.sh) so ANY phone on 4G/5G/WiFi receives it in <50ms
+    // 4. Publish to server route so backend broadcasts to all SSE/Long-Poll clients & persists to DB
     try {
-      fetch(`https://ntfy.sh/${this.currentTopic}`, {
+      fetch('/api/realtime/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: jsonString
       }).catch(() => {});
     } catch {}
 
-    // 4. Publish to local server route for local server SSE clients and database persistence
+    // 5. Best-effort post to cloud topic
     try {
-      fetch('/api/realtime/publish', {
+      fetch(`https://ntfy.sh/${this.currentTopic}`, {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: jsonString
       }).catch(() => {});

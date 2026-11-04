@@ -714,6 +714,14 @@ apiRouter.get('/admin/logs', (_req: Request, res: Response) => {
   res.json({ logs: db.getLogs() });
 });
 
+let activeTunnelUrl = '';
+export function setActiveTunnelUrl(url: string) {
+  activeTunnelUrl = url;
+}
+export function getActiveTunnelUrl(): string {
+  return activeTunnelUrl;
+}
+
 // --- NETWORK & PUBLIC ACCESS INFO ---
 apiRouter.get('/network-info', (req: Request, res: Response) => {
   let lanIp = '192.168.1.100';
@@ -735,18 +743,13 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
   const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
   const currentHostUrl = host ? `${protocol}://${host}` : '';
 
-  let publicSharedUrl = (currentHostUrl || process.env.APP_URL || 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app');
-  if (publicSharedUrl.includes('ais-dev-')) {
-    publicSharedUrl = publicSharedUrl.replace('ais-dev-', 'ais-pre-');
-  }
-  const devUrl = currentHostUrl || 'https://ais-dev-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  let publicSharedUrl = currentHostUrl || process.env.APP_URL || '';
+  const devUrl = currentHostUrl || '';
 
-  // Priority: 1. Custom URL set by operator -> 2. Public Shared URL
+  // Priority: 1. Custom URL set by operator -> 2. Public Direct Tunnel (no Google login required) -> 3. Current host URL
+  const tunnelUrl = getActiveTunnelUrl();
   let customUrl = settings.customQrUrl?.trim();
-  if (customUrl && customUrl.includes('ais-dev-')) {
-    customUrl = customUrl.replace('ais-dev-', 'ais-pre-');
-  }
-  const recommendedUrl = customUrl || publicSharedUrl;
+  const recommendedUrl = customUrl || tunnelUrl || publicSharedUrl;
 
   res.json({
     lanIp,
@@ -754,6 +757,7 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
     currentHostUrl,
     liveAppUrl: publicSharedUrl,
     devUrl,
+    tunnelUrl,
     customUrl: customUrl || '',
     customQrImage: settings.customQrImage || '',
     showQrDuringSongs: settings.showQrDuringSongs ?? true,
