@@ -373,6 +373,14 @@ class CloudSyncService {
       }
     } catch {}
 
+    // Skip high-frequency local-only heartbeats/ticks for HTTP server publish and external cloud relays
+    const isLocalOnly =
+      type === 'PUBLIC_SCREEN_HEARTBEAT' ||
+      type === 'PUBLIC_SCREEN_CLOSED' ||
+      type === 'INTERMISSION_TICK';
+
+    if (isLocalOnly) return;
+
     const jsonString = JSON.stringify(payload);
 
     // 4. Publish to local backend route (same-origin SSE/Long-Poll + DB persistence)
@@ -383,14 +391,6 @@ class CloudSyncService {
         body: jsonString
       }).catch(() => {});
     } catch {}
-
-    // Skip high-frequency local-only heartbeats/ticks for external cloud relays
-    const isLocalOnly =
-      type === 'PUBLIC_SCREEN_HEARTBEAT' ||
-      type === 'PUBLIC_SCREEN_CLOSED' ||
-      type === 'INTERMISSION_TICK';
-
-    if (isLocalOnly) return;
 
     // 5. Primary cross-device relay: MQTT over WSS (instant, unlimited, works across ais-pre <-> ais-dev)
     if (this.mqttRelay) {

@@ -153,6 +153,7 @@ export default function App() {
   const volumeChangeRef = useRef<(v: number) => void>(() => {});
   const playItemRef = useRef<(item: QueueItem) => void>(() => {});
   const reactionRef = useRef<(type: string, senderName?: string) => void>(() => {});
+  const handleSongEndedRef = useRef<() => void>(() => {});
 
   const [isSecondMonitorOpen, setIsSecondMonitorOpen] = useState<boolean>(() => {
     try {
@@ -438,7 +439,7 @@ export default function App() {
         } else if (type === 'SCORE_RECORDED') {
           setScores((prev) => [data, ...prev]);
         } else if (type === 'SONG_ENDED') {
-          handleSongEnded();
+          handleSongEndedRef.current();
         } else if (type === 'PUBLIC_SCREEN_HEARTBEAT' || type === 'PUBLIC_SCREEN_OPEN') {
           setIsSecondMonitorOpen(true);
         } else if (type === 'PUBLIC_SCREEN_CLOSED') {
@@ -545,7 +546,7 @@ export default function App() {
       eventSource.onerror = () => {};
     } catch {}
 
-    // D. 600ms polling fallback for reaction & queue reliability (no clock dependency)
+    // D. 5s polling fallback for reaction & queue reliability (SSE/MQTT handle instant updates)
     const pollInterval = setInterval(async () => {
       try {
         const [res, crowdRes, qRes] = await Promise.all([
@@ -601,7 +602,7 @@ export default function App() {
           }
         }
       } catch {}
-    }, 600);
+    }, 5000);
 
     // Global Cloud Relay handler for real-time mobile sync across separate networks & domains
     const unsubscribeCloud = cloudSync.subscribe((msg) => {
@@ -756,7 +757,7 @@ export default function App() {
         setIsIntermission(false);
         setIntermissionCountdown(0);
       } else if (type === 'SONG_ENDED') {
-        handleSongEnded();
+        handleSongEndedRef.current();
       } else if (type === 'SKIP_INTERMISSION') {
         skipIntermissionRef.current();
       } else if (type === 'START_COUNTDOWN') {
@@ -867,7 +868,7 @@ export default function App() {
           const next = prev + 1;
           if (next >= duration) {
             clearInterval(playbackTimerRef.current);
-            setTimeout(() => handleSongEnded(), 0);
+            setTimeout(() => handleSongEndedRef.current(), 0);
             return duration;
           }
           return next;
@@ -1489,6 +1490,7 @@ export default function App() {
     volumeChangeRef.current = handleVolumeChange;
     playItemRef.current = handlePlayItem;
     reactionRef.current = handleSendReaction;
+    handleSongEndedRef.current = handleSongEnded;
   });
 
   // Periodic heartbeat check for Second Monitor (Tela Pública) active status
