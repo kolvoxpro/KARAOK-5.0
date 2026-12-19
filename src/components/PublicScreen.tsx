@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useRef } from 'react';
-import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
 import officialQrCodeImage from '../assets/images/QRCode_Facil.png';
 import {
@@ -79,7 +78,6 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   onIntermissionEnded,
   onOpenGuestMode
 }) => {
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [customQrImage, setCustomQrImage] = useState<string>(() => {
     return safeStorage.getItem('karaoke50_custom_qr_image') || '';
   });
@@ -1028,21 +1026,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
   const sessionCode = event?.sessionCode || 'KARAOKE50';
   const mobileUrl = buildMobileUrl(publicBaseUrl, sessionCode);
-  const effectiveQrImage = (customQrImage && !customQrImage.includes('qrcode_facil.png')) ? customQrImage : (qrDataUrl || '/qrcode_facil.png');
-
-  useEffect(() => {
-    QRCode.toDataURL(mobileUrl, {
-      width: 1024,
-      margin: 4,
-      errorCorrectionLevel: 'L',
-      color: {
-        dark: '#000000',
-        light: '#ffffff'
-      }
-    })
-      .then((url) => setQrDataUrl(url))
-      .catch((err) => console.error(err));
-  }, [mobileUrl]);
+  const hasCustomQr = Boolean(customQrImage && !customQrImage.includes('qrcode_facil.png'));
 
   // Trigger celebration confetti when score screen shows
   useEffect(() => {
@@ -1552,24 +1536,25 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {/* QR Code vetorial grande no canto inferior direito (otimizado para projeção) */}
-            {showQrDuringSongs && (mobileUrl || effectiveQrImage) && (
-              <div className="fixed bottom-16 right-3 z-40 bg-neutral-950 p-2 rounded-2xl border-2 border-cyan-400 shadow-lg flex flex-col items-center gap-1.5 pointer-events-auto">
-                <div className="bg-white p-1 shrink-0">
+            {/* QR Code compacto no canto inferior direito */}
+            {showQrDuringSongs && (mobileUrl || hasCustomQr) && (
+              <div className="fixed bottom-16 right-3 z-40 bg-neutral-950 p-1.5 rounded-xl border border-cyan-400 shadow-lg flex flex-col items-center gap-1 pointer-events-auto">
+                <div className="bg-white p-0.5 rounded-lg shrink-0">
                   <ProjectorQrCode
                     value={mobileUrl}
                     customImage={customQrImage}
                     alt="QR Code para pedir música"
-                    className="w-36 h-36 sm:w-44 sm:h-44 xl:w-48 xl:h-48"
-                    marginModules={4}
+                    className="w-28 h-28"
+                    marginModules={3}
+                    sizePx={112}
                   />
                 </div>
-                <div className="text-center leading-tight px-1">
-                  <div className="text-[11px] font-bold text-cyan-300 uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Smartphone className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Peça sua música</span>
+                <div className="text-center leading-tight px-0.5">
+                  <div className="text-[9px] font-bold text-cyan-300 uppercase tracking-wide flex items-center justify-center gap-1">
+                    <Smartphone className="w-3 h-3 text-cyan-300" />
+                    <span>Peça música</span>
                   </div>
-                  <div className="text-[10px] text-white font-semibold">Aponte o celular</div>
+                  <div className="text-[9px] text-white font-semibold">Aponte o celular</div>
                 </div>
               </div>
             )}
@@ -1594,12 +1579,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                   value={mobileUrl}
                   customImage={customQrImage}
                   alt="QR Code para o público cantar"
-                  className="w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96"
-                  marginModules={4}
+                  className="w-52 h-52"
+                  marginModules={3}
+                  sizePx={208}
                 />
               ) : (
-                <div className="w-72 h-72 flex flex-col items-center justify-center text-neutral-500 gap-2">
-                  <QrIcon className="w-10 h-10 text-cyan-500" />
+                <div className="w-52 h-52 flex flex-col items-center justify-center text-neutral-500 gap-2">
+                  <QrIcon className="w-8 h-8 text-cyan-500" />
                   <span className="text-xs">Gerando QR Code...</span>
                 </div>
               )}

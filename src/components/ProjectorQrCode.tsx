@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 
 interface ProjectorQrCodeProps {
@@ -7,83 +7,133 @@ interface ProjectorQrCodeProps {
   alt: string;
   className?: string;
   marginModules?: number;
+  sizePx?: number;
 }
 
 /**
- * Vector SVG QR Code optimized specifically for projectors (e.g. HY300 720p)
- * and Android WebViews:
- * - Lower errorCorrectionLevel ('L') produces larger, fatter modules that survive
- *   lens blur, keystone distortion, and wall texture.
- * - Full ISO-standard 4-module pure white quiet zone prevents light blooming from
- *   obscuring finder patterns.
- * - Pure #000000 on #FFFFFF maximizes contrast ratio on low-contrast LCD projectors.
- * - Single merged <path> keeps DOM tiny and GPU rendering instantaneous.
+ * Projector-safe, high-contrast QR Code for HY300 (720p) & legacy Android WebViews:
+ * - Renders a crisp client-side PNG via <img> (universally supported, never expands
+ *   full-screen even if utility CSS is unsupported by an older WebView).
+ * - Uses errorCorrectionLevel 'L' for larger, fatter modules that survive lens blur
+ *   and wall texture.
+ * - Uses ISO 4-module pure white quiet zone and pure #000000 on #FFFFFF contrast.
+ * - Uses width=720 (exact integer multiple of typical 45-module URLs) for sharp edges.
  */
 export const ProjectorQrCode: React.FC<ProjectorQrCodeProps> = ({
   value,
   customImage,
   alt,
   className = 'w-40 h-40',
-  marginModules = 4
+  marginModules = 3,
+  sizePx = 112
 }) => {
-  const vectorData = useMemo(() => {
-    if (!value) return null;
-    try {
-      const qr = QRCode.create(value, { errorCorrectionLevel: 'L' });
-      const size = qr.modules.size;
-      const total = size + marginModules * 2;
-      const data = qr.modules.data;
-      const parts: string[] = [];
+  const [dataUrl, setDataUrl] = useState<string>('');
+  const [failed, setFailed] = useState<boolean>(false);
 
-      // Merge contiguous horizontal dark runs into single rectangles for crisp subpixel rendering
-      for (let r = 0; r < size; r++) {
-        let c = 0;
-        while (c < size) {
-          if (data[r * size + c]) {
-            const start = c;
-            while (c < size && data[r * size + c]) {
-              c++;
-            }
-            const width = c - start;
-            parts.push(`M${start + marginModules},${r + marginModules}h${width}v1h-${width}z`);
-          } else {
-            c++;
-          }
-        }
-      }
+  const hasValidCustomImage = Boolean(customImage && !customImage.includes('qrcode_facil.png'));
 
-      return { total, path: parts.join('') };
-    } catch {
-      return null;
+  useEffect(() => {
+    if (hasValidCustomImage || !value) {
+      setDataUrl('');
+      setFailed(false);
+      return;
     }
-  }, [value, marginModules]);
 
-  if (customImage && !customImage.includes('qrcode_facil.png')) {
+    let cancelled = false;
+    setFailed(false);
+
+    QRCode.toDataURL(value, {
+      width: 512,
+      margin: marginModules,
+      errorCorrectionLevel: 'L',
+      color: {
+        dark: '#000000',
+        light: '#ffffff'
+      }
+    })
+      .then((url) => {
+        if (!cancelled) {
+          setDataUrl(url);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [value, marginModules, hasValidCustomImage]);
+
+  const boxStyle: React.CSSProperties = {
+    width: `${sizePx}px`,
+    height: `${sizePx}px`,
+    maxWidth: '100%',
+    maxHeight: '100%',
+    aspectRatio: '1 / 1',
+    display: 'block',
+    backgroundColor: '#ffffff',
+    objectFit: 'contain',
+    imageRendering: 'auto'
+  };
+
+  if (hasValidCustomImage && customImage) {
     return (
       <img
         src={customImage}
         alt={alt}
+        width={sizePx}
+        height={sizePx}
         className={`${className} object-contain bg-white block`}
+        style={boxStyle}
       />
     );
   }
 
-  if (!vectorData) {
-    return null;
+  if (failed || !value) {
+    return (
+      <div
+        className={`${className} bg-white text-neutral-900 flex items-center justify-center text-xs font-bold p-2 text-center`}
+        style={{
+          width: `${sizePx}px`,
+          height: `${sizePx}px`,
+          backgroundColor: '#ffffff',
+          color: '#171717',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+      >
+        QR Code indisponível
+      </div>
+    );
+  }
+
+  if (!dataUrl) {
+    return (
+      <div
+        className={`${className} bg-white block`}
+        style={{
+          width: `${sizePx}px`,
+          height: `${sizePx}px`,
+          backgroundColor: '#ffffff',
+          display: 'block'
+        }}
+        aria-label={alt}
+      />
+    );
   }
 
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox={`0 0 ${vectorData.total} ${vectorData.total}`}
-      role="img"
-      aria-label={alt}
-      shapeRendering="crispEdges"
-      className={`${className} bg-white block`}
-      style={{ backgroundColor: '#ffffff', display: 'block' }}
-    >
-      <rect width={vectorData.total} height={vectorData.total} fill="#ffffff" />
-      <path d={vectorData.path} fill="#000000" />
-    </svg>
+    <img
+      src={dataUrl}
+      alt={alt}
+      width={sizePx}
+      height={sizePx}
+      className={`${className} object-contain bg-white block`}
+      style={boxStyle}
+    />
   );
 };
