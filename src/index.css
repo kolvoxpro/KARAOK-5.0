@@ -20,11 +20,9 @@
   }
 }
 
-/* Razor-sharp QR code rendering on 720p/1080p projectors */
+/* Crisp QR container rendering (avoid pixelated downscaling which breaks QR decoders) */
 .qr-crisp {
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 /* Custom scrollbars for dark neon theme */

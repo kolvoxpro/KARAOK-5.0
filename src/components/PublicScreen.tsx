@@ -21,6 +21,7 @@ import {
 import { QueueItem, Song, LiveReaction, SystemSettings, KaraokeEvent, VocalMetrics } from '../types';
 import { VideoReactionsRightRail } from './VideoReactionsRightRail';
 import { VocalScoreLiveMeter } from './VocalScoreLiveMeter';
+import { ProjectorQrCode } from './ProjectorQrCode';
 import { audioEngine } from '../services/audioEngine';
 import { api } from '../services/api';
 import { cloudSync } from '../services/cloudSync';
@@ -1031,11 +1032,11 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
   useEffect(() => {
     QRCode.toDataURL(mobileUrl, {
-      width: 440,
-      margin: 2,
-      errorCorrectionLevel: 'M',
+      width: 1024,
+      margin: 4,
+      errorCorrectionLevel: 'L',
       color: {
-        dark: '#020617',
+        dark: '#000000',
         light: '#ffffff'
       }
     })
@@ -1551,19 +1552,21 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {/* QR Code maior no canto inferior direito sem reduzir o karaokê em tela cheia */}
-            {showQrDuringSongs && effectiveQrImage && (
-              <div className="fixed bottom-16 right-4 z-40 bg-neutral-950 p-2 rounded-2xl border-2 border-cyan-400 shadow-lg flex flex-col items-center gap-1.5 pointer-events-auto">
-                <div className="bg-white p-1.5 rounded-xl shrink-0">
-                  <img
-                    src={effectiveQrImage}
+            {/* QR Code vetorial grande no canto inferior direito (otimizado para projeção) */}
+            {showQrDuringSongs && (mobileUrl || effectiveQrImage) && (
+              <div className="fixed bottom-16 right-3 z-40 bg-neutral-950 p-2 rounded-2xl border-2 border-cyan-400 shadow-lg flex flex-col items-center gap-1.5 pointer-events-auto">
+                <div className="bg-white p-1 shrink-0">
+                  <ProjectorQrCode
+                    value={mobileUrl}
+                    customImage={customQrImage}
                     alt="QR Code para pedir música"
-                    className="w-28 h-28 sm:w-32 sm:h-32 xl:w-36 xl:h-36 object-contain rounded-lg qr-crisp"
+                    className="w-36 h-36 sm:w-44 sm:h-44 xl:w-48 xl:h-48"
+                    marginModules={4}
                   />
                 </div>
                 <div className="text-center leading-tight px-1">
-                  <div className="text-[10px] font-bold text-cyan-300 uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Smartphone className="w-3 h-3 text-cyan-300" />
+                  <div className="text-[11px] font-bold text-cyan-300 uppercase tracking-wider flex items-center justify-center gap-1">
+                    <Smartphone className="w-3.5 h-3.5 text-cyan-300" />
                     <span>Peça sua música</span>
                   </div>
                   <div className="text-[10px] text-white font-semibold">Aponte o celular</div>
@@ -1585,15 +1588,17 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               Aponte a câmera do seu celular para o QR Code para buscar qualquer música no YouTube e entrar na fila. Sem login, sem senha e sem instalar nada!
             </p>
 
-            <div className="p-4 bg-white rounded-3xl inline-block shadow-lg mx-auto transition-transform hover:scale-105">
-              {effectiveQrImage ? (
-                <img
-                  src={effectiveQrImage}
+            <div className="p-2 bg-white rounded-2xl inline-block shadow-lg mx-auto">
+              {mobileUrl ? (
+                <ProjectorQrCode
+                  value={mobileUrl}
+                  customImage={customQrImage}
                   alt="QR Code para o público cantar"
-                  className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-xl qr-crisp"
+                  className="w-72 h-72 sm:w-80 sm:h-80 md:w-96 md:h-96"
+                  marginModules={4}
                 />
               ) : (
-                <div className="w-56 h-56 flex flex-col items-center justify-center text-neutral-500 gap-2">
+                <div className="w-72 h-72 flex flex-col items-center justify-center text-neutral-500 gap-2">
                   <QrIcon className="w-10 h-10 text-cyan-500" />
                   <span className="text-xs">Gerando QR Code...</span>
                 </div>
