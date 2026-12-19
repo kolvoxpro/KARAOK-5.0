@@ -1184,8 +1184,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       {/* POPUP AO VIVO: Quando alguém der pontos no celular, aparece na tela com destaque! */}
       {recentVotePopup && (
         <div className="fixed top-20 right-8 z-50 pointer-events-none">
-          <div className="bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-neutral-950 p-4 rounded-3xl shadow-[0_0_40px_rgba(245,158,11,0.6)] border-2 border-white flex items-center gap-3.5 max-w-md">
-            <div className="w-12 h-12 rounded-2xl bg-neutral-950 text-amber-300 flex items-center justify-center text-2xl font-black shrink-0 shadow-md">
+          <div className="bg-amber-400 text-neutral-950 p-4 rounded-2xl shadow-lg border-2 border-white flex items-center gap-3.5 max-w-md">
+            <div className="w-12 h-12 rounded-xl bg-neutral-950 text-amber-300 flex items-center justify-center text-2xl font-black shrink-0">
               ⭐
             </div>
             <div>
@@ -1194,9 +1194,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                 <span className="w-2 h-2 rounded-full bg-rose-600" />
               </div>
               <div className="text-base font-black text-black leading-tight">
-                <span className="underline decoration-amber-700">{recentVotePopup.voterName}</span> deu <span className="bg-neutral-950 text-yellow-300 px-2 py-0.5 rounded-lg font-mono">+{recentVotePopup.score} pts</span>
+                <span className="underline decoration-amber-800">{recentVotePopup.voterName}</span> deu <span className="bg-neutral-950 text-yellow-300 px-2 py-0.5 rounded-lg font-mono">+{recentVotePopup.score} pts</span>
               </div>
-              <div className="text-[11px] font-bold text-neutral-800 mt-0.5">
+              <div className="text-[11px] font-bold text-neutral-900 mt-0.5">
                 Para {recentVotePopup.singerName} · Média subindo no telão!
               </div>
             </div>
@@ -1206,19 +1206,19 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
       {/* COMEMORAÇÃO UAUUU VOCÊ É UM SUPER CANTOR (quando a pontuação chegar a 100 ou mais) */}
       {showSuperSinger && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80 backdrop-blur-md pointer-events-none">
-          <div className="relative text-center p-8 sm:p-12 rounded-3xl bg-gradient-to-b from-amber-950/95 via-neutral-950 to-neutral-950 border-4 border-amber-400 shadow-[0_0_90px_rgba(251,191,36,0.8)] max-w-2xl w-full">
-            <div className="w-24 h-24 mx-auto mb-4 rounded-3xl bg-gradient-to-tr from-amber-400 to-yellow-300 text-neutral-950 flex items-center justify-center text-5xl shadow-[0_0_50px_rgba(251,191,36,0.9)]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/90 pointer-events-none">
+          <div className="relative text-center p-8 sm:p-12 rounded-3xl bg-neutral-950 border-4 border-amber-400 shadow-2xl max-w-2xl w-full">
+            <div className="w-24 h-24 mx-auto mb-4 rounded-2xl bg-amber-400 text-neutral-950 flex items-center justify-center text-5xl">
               🏆
             </div>
 
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400 text-neutral-950 text-xs sm:text-sm font-black tracking-widest uppercase mb-4 shadow-lg">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400 text-neutral-950 text-xs sm:text-sm font-black tracking-widest uppercase mb-4">
               <Sparkles className="w-4 h-4" />
               <span>SHOW HISTÓRICO · NOTA 100+</span>
               <Sparkles className="w-4 h-4" />
             </div>
 
-            <h1 className="text-4xl sm:text-6xl font-black font-display text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-100 tracking-tight leading-tight drop-shadow-[0_0_35px_rgba(251,191,36,0.6)]">
+            <h1 className="text-4xl sm:text-6xl font-black font-display text-amber-300 tracking-tight leading-tight">
               UAUUU! VOCÊ É UM SUPER CANTOR!
             </h1>
 
@@ -1226,22 +1226,15 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               A plateia foi ao delírio no palco do Karaokê!
             </p>
 
-            <div className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-amber-950/80 border border-amber-400/80 text-amber-300 text-sm font-extrabold shadow-lg">
+            <div className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-amber-950 border border-amber-400 text-amber-200 text-sm font-extrabold">
               <span>🌟 Ovacionado pelo Público · Parabéns pelo Show! 🌟</span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Ambient Concert Backdrop (static to prevent screen flicker) */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-25">
-        <div className="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-cyan-600/30 blur-3xl" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 rounded-full bg-fuchsia-600/30 blur-3xl" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] rounded-full bg-indigo-950/20 blur-3xl" />
-      </div>
-
-      {/* Top Bar for TV/Projector */}
-      <header className="relative z-10 px-4 sm:px-6 py-2 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950/80 backdrop-blur-md">
+      {/* Top Bar for TV/Projector (crisp solid dark bar, zero blur haze) */}
+      <header className="relative z-10 px-4 sm:px-6 py-2 flex items-center justify-between border-b border-neutral-800 bg-neutral-950">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-400 to-fuchsia-500 flex items-center justify-center text-neutral-950 font-black shadow-md shadow-cyan-500/20">
             <Mic2 className="w-4 h-4" />
@@ -1306,11 +1299,11 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               className="relative inline-flex items-center justify-center my-6 cursor-pointer group"
               title="Clique para tocar agora (pular contagem)"
             >
-              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full border-4 ${effectiveCountdown <= 5 ? 'border-amber-400/40' : 'border-cyan-400/30'} absolute pointer-events-none`} />
-              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full bg-neutral-950/95 border-4 ${effectiveCountdown <= 5 ? 'border-amber-400 shadow-[0_0_100px_rgba(251,191,36,0.8)]' : 'border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.8)]'} flex flex-col items-center justify-center relative group-hover:scale-105 transition-transform`}>
+              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full border-4 ${effectiveCountdown <= 5 ? 'border-amber-400/50' : 'border-cyan-400/40'} absolute pointer-events-none`} />
+              <div className={`w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 rounded-full bg-neutral-950 border-4 ${effectiveCountdown <= 5 ? 'border-amber-400' : 'border-cyan-400'} flex flex-col items-center justify-center relative group-hover:scale-105 transition-transform`}>
                 {/* SVG Progress Ring */}
                 <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-2" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r="44" className="stroke-neutral-800/80" strokeWidth="5" fill="transparent" />
+                  <circle cx="50" cy="50" r="44" className="stroke-neutral-800" strokeWidth="5" fill="transparent" />
                   <circle
                     cx="50"
                     cy="50"
@@ -1323,7 +1316,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                     fill="transparent"
                   />
                 </svg>
-                <span className={`text-8xl sm:text-9xl md:text-[10rem] font-black font-mono ${effectiveCountdown <= 5 ? 'text-amber-300' : 'text-cyan-300'} tracking-tighter tabular-nums drop-shadow-[0_0_40px_rgba(6,182,212,0.8)] leading-none`}>
+                <span className={`text-8xl sm:text-9xl md:text-[10rem] font-black font-mono ${effectiveCountdown <= 5 ? 'text-amber-300' : 'text-cyan-300'} tracking-tighter tabular-nums leading-none`}>
                   {effectiveCountdown}
                 </span>
                 <span className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-widest mt-2 font-mono">
@@ -1366,7 +1359,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                     <Mic2 className="w-4 h-4 text-rose-400" />
                     <span>PRÓXIMO CANTOR A SUBIR NO PALCO</span>
                   </div>
-                  <div className="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-300 to-cyan-300 font-display">
+                  <div className="text-4xl sm:text-5xl font-black text-amber-300 font-display">
                     {upcoming.singerName}
                   </div>
                   <div className="text-base sm:text-xl text-neutral-200 pt-1 font-bold">
@@ -1409,7 +1402,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               <div className="text-xs font-bold text-neutral-400 uppercase tracking-widest mb-1">
                 Pontuação Oficial
               </div>
-              <div className="text-7xl sm:text-8xl font-black font-mono text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-fuchsia-400 to-cyan-400 tabular-nums">
+              <div className="text-7xl sm:text-8xl font-black font-mono text-amber-300 tabular-nums">
                 {lastScoreData.finalScore}
               </div>
 
@@ -1445,7 +1438,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           /* State C: Active Karaoke Performance */
           <div className="w-full flex flex-col justify-between h-full py-1 space-y-2">
             {/* Informações da Música Compactas (Menores para dar espaço total ao vídeo) */}
-            <div className="w-full flex items-center justify-between gap-3 px-3.5 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800/90 backdrop-blur-md shadow-md text-left shrink-0">
+            <div className="w-full flex items-center justify-between gap-3 px-3.5 py-1.5 rounded-xl bg-neutral-900 border border-neutral-700 text-left shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0" />
                 <div className="truncate">
@@ -1524,14 +1517,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
                     }
                   }}
                 />
-                <div className="absolute top-2.5 right-2.5 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-neutral-700/80 flex items-center gap-1.5 pointer-events-none text-[10px] font-bold text-neutral-300">
+                <div className="absolute top-2.5 right-2.5 bg-black px-2.5 py-1 rounded-lg border border-neutral-700 flex items-center gap-1.5 pointer-events-none text-[10px] font-bold text-neutral-200">
                   <Youtube className="w-3.5 h-3.5 text-rose-500" />
                   <span>YOUTUBE KARAOKÊ OFICIAL</span>
                 </div>
               </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center space-y-5 px-4 my-auto relative w-full min-h-[70vh]">
-                <div className="text-3xl sm:text-5xl lg:text-6xl font-black font-display text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-300 to-amber-100 tracking-tight leading-snug drop-shadow-md">
+                <div className="text-3xl sm:text-5xl lg:text-6xl font-black font-display text-amber-200 tracking-tight leading-snug">
                   "{currentLine}"
                 </div>
 
@@ -1560,20 +1553,20 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
             {/* QR Code maior no canto inferior direito sem reduzir o karaokê em tela cheia */}
             {showQrDuringSongs && effectiveQrImage && (
-              <div className="fixed bottom-16 right-4 z-40 bg-neutral-950/90 backdrop-blur-md p-2 rounded-2xl border border-cyan-500/60 shadow-2xl flex flex-col items-center gap-1.5 pointer-events-auto">
-                <div className="bg-white p-1.5 rounded-xl shrink-0 shadow-sm">
+              <div className="fixed bottom-16 right-4 z-40 bg-neutral-950 p-2 rounded-2xl border-2 border-cyan-400 shadow-lg flex flex-col items-center gap-1.5 pointer-events-auto">
+                <div className="bg-white p-1.5 rounded-xl shrink-0">
                   <img
                     src={effectiveQrImage}
                     alt="QR Code para pedir música"
-                    className="w-28 h-28 sm:w-32 sm:h-32 xl:w-36 xl:h-36 object-contain rounded-lg"
+                    className="w-28 h-28 sm:w-32 sm:h-32 xl:w-36 xl:h-36 object-contain rounded-lg qr-crisp"
                   />
                 </div>
                 <div className="text-center leading-tight px-1">
-                  <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center justify-center gap-1">
-                    <Smartphone className="w-3 h-3 text-cyan-400" />
+                  <div className="text-[10px] font-bold text-cyan-300 uppercase tracking-wider flex items-center justify-center gap-1">
+                    <Smartphone className="w-3 h-3 text-cyan-300" />
                     <span>Peça sua música</span>
                   </div>
-                  <div className="text-[10px] text-neutral-300 font-semibold">Aponte o celular</div>
+                  <div className="text-[10px] text-white font-semibold">Aponte o celular</div>
                 </div>
               </div>
             )}
@@ -1581,23 +1574,23 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         ) : (
           /* State D: Empty Queue (Standby Mode - ONLY songs queued by guests/operator will play) */
           <div className="space-y-6 max-w-xl">
-            <div className="w-16 h-16 rounded-2xl bg-cyan-950/60 border border-cyan-800 text-cyan-400 flex items-center justify-center mx-auto shadow-xl shadow-cyan-950/40">
+            <div className="w-16 h-16 rounded-2xl bg-cyan-950 border border-cyan-700 text-cyan-300 flex items-center justify-center mx-auto">
               <Music2 className="w-8 h-8" />
             </div>
 
             <h1 className="text-4xl sm:text-5xl font-black font-display text-white tracking-tight">
               PEÇA SUA MÚSICA E CANTE!
             </h1>
-            <p className="text-base text-neutral-300 leading-relaxed max-w-lg mx-auto">
+            <p className="text-base text-neutral-200 leading-relaxed max-w-lg mx-auto">
               Aponte a câmera do seu celular para o QR Code para buscar qualquer música no YouTube e entrar na fila. Sem login, sem senha e sem instalar nada!
             </p>
 
-            <div className="p-4 bg-white rounded-3xl inline-block shadow-2xl shadow-cyan-950/60 mx-auto transition-transform hover:scale-105">
+            <div className="p-4 bg-white rounded-3xl inline-block shadow-lg mx-auto transition-transform hover:scale-105">
               {effectiveQrImage ? (
                 <img
                   src={effectiveQrImage}
                   alt="QR Code para o público cantar"
-                  className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-xl"
+                  className="w-56 h-56 sm:w-64 sm:h-64 object-contain rounded-xl qr-crisp"
                 />
               ) : (
                 <div className="w-56 h-56 flex flex-col items-center justify-center text-neutral-500 gap-2">
@@ -1620,7 +1613,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       </main>
 
       {/* Footer ticker with next singers and mobile QR hint */}
-      <footer className="relative z-10 px-8 py-3.5 bg-neutral-950/80 backdrop-blur-md border-t border-neutral-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="relative z-10 px-8 py-3.5 bg-neutral-950 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Next singers */}
         <div className="flex items-center gap-3 text-xs text-neutral-300">
           <span className="font-bold uppercase tracking-wider text-fuchsia-400 flex items-center gap-1.5">
@@ -1657,7 +1650,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
       {/* Floating notification when audience adds song via mobile */}
       {mobileSongAlert && (
-        <div className="fixed bottom-16 left-8 z-50 bg-neutral-950/95 border-2 border-cyan-400 text-white px-5 py-3 rounded-2xl shadow-2xl shadow-cyan-500/40 flex items-center gap-3 max-w-md backdrop-blur-md">
+        <div className="fixed bottom-16 left-8 z-50 bg-neutral-950 border-2 border-cyan-400 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 max-w-md">
           <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-700 flex items-center justify-center text-cyan-400 shrink-0">
             <Smartphone className="w-5 h-5 text-cyan-400" />
           </div>

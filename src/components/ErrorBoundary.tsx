@@ -34,10 +34,14 @@ export class ErrorBoundary extends Component<Props, State> {
   handleNavigate = (mode: string) => {
     try {
       const url = new URL(window.location.href);
-      if (mode) {
+      if (mode === 'public_tv') {
+        url.searchParams.set('mode', 'public');
+        url.searchParams.set('tv', '1');
+      } else if (mode) {
         url.searchParams.set('mode', mode);
       } else {
         url.searchParams.delete('mode');
+        url.searchParams.delete('tv');
       }
       window.location.href = url.toString();
     } catch {
@@ -95,7 +99,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
               <button
                 type="button"
-                onClick={() => this.handleNavigate('public&tv=1')}
+                onClick={() => this.handleNavigate('public_tv')}
                 className="py-2.5 px-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Tv className="w-4 h-4" />

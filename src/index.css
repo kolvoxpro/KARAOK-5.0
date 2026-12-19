@@ -7,13 +7,24 @@
     --font-mono: 'JetBrains Mono', monospace;
   }
 
-  body {
+  html, body {
+    background-color: #09090b;
+    color: #f5f5f5;
     font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
   }
+}
+
+/* Razor-sharp QR code rendering on 720p/1080p projectors */
+.qr-crisp {
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
 }
 
 /* Custom scrollbars for dark neon theme */

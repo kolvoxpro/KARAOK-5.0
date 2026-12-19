@@ -66,7 +66,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col selection:bg-cyan-500 selection:text-black">
       {/* Top Bar Contract: 3 zones */}
-      <header className="sticky top-0 z-50 bg-neutral-950/85 backdrop-blur-md border-b border-neutral-800/80 px-6 py-4">
+      <header className="sticky top-0 z-50 bg-neutral-950 border-b border-neutral-800 px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           {/* Zone 1: Single element wordmark */}
           <div className="flex items-center gap-3">
@@ -137,7 +137,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight font-display text-white leading-tight">
-                Transforme qualquer festa em um <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-fuchsia-400 to-amber-300">palco profissional</span>.
+                Transforme qualquer festa em um <span className="text-cyan-300">palco profissional</span>.
               </h1>
 
               <p className="text-lg text-neutral-300 max-w-2xl leading-relaxed">

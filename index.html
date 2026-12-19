@@ -1,32 +1,99 @@
 <!doctype html>
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR" class="dark" style="background-color:#09090b;color:#f5f5f5;">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <title>KARAOKÊ 5.0 - Transforme qualquer festa em um palco</title>
     <meta name="description" content="Sistema profissional de karaokê para bares, festas e eventos com controle pelo celular, modo público para TV/projetor, pontuação e fila em tempo real." />
     <meta property="og:title" content="KARAOKÊ 5.0 - Transforme qualquer festa em um palco" />
     <meta property="og:description" content="Sistema profissional de karaokê para bares, festas e eventos com controle pelo celular, modo público para TV/projetor, pontuação e fila em tempo real." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #09090b;
+        color: #f5f5f5;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+      #k50-boot {
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #09090b;
+        color: #f5f5f5;
+        text-align: center;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      #k50-boot-btn {
+        display: none;
+        margin-top: 16px;
+        padding: 10px 22px;
+        border: 1px solid #22d3ee;
+        border-radius: 10px;
+        background: #0891b2;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <script>
-      // Suppress Vite HMR WebSocket closing errors in sandbox environment where HMR is disabled
-      window.addEventListener('unhandledrejection', function(event) {
-        if (event && event.reason && (
-          (typeof event.reason.message === 'string' && event.reason.message.includes('WebSocket')) ||
-          (event.reason.name === 'TypeError' && event.reason.message === 'Failed to fetch')
-        )) {
-          event.preventDefault();
+      (function () {
+        function showBootError(msg) {
+          var sub = document.getElementById('k50-boot-msg');
+          var btn = document.getElementById('k50-boot-btn');
+          if (sub && msg) {
+            sub.textContent = 'Não foi possível carregar: ' + msg;
+            sub.style.color = '#fda4af';
+          }
+          if (btn) {
+            btn.style.display = 'inline-block';
+          }
         }
-      });
+        window.addEventListener('error', function (e) {
+          if (e && e.target && e.target.tagName && e.target.tagName !== 'SCRIPT') return;
+          if (!document.getElementById('k50-boot')) return;
+          var txt = (e && e.message) ? e.message : 'Erro ao iniciar a página';
+          if (txt.indexOf('WebSocket') !== -1 || txt.indexOf('ResizeObserver') !== -1) return;
+          showBootError(txt);
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          if (event && event.reason) {
+            var name = event.reason.name || '';
+            var msg = typeof event.reason.message === 'string' ? event.reason.message : '';
+            if (msg.indexOf('WebSocket') !== -1 || (name === 'TypeError' && msg === 'Failed to fetch')) {
+              event.preventDefault();
+              return;
+            }
+          }
+        });
+      })();
     </script>
   </head>
-  <body class="bg-neutral-950 text-neutral-100 min-h-screen antialiased selection:bg-cyan-500 selection:text-black">
-    <div id="root"></div>
+  <body class="bg-neutral-950 text-neutral-100 min-h-screen antialiased selection:bg-cyan-500 selection:text-black" style="background-color:#09090b;color:#f5f5f5;">
+    <div id="root">
+      <div id="k50-boot">
+        <div style="font-size:28px;font-weight:800;letter-spacing:-0.02em;color:#22d3ee;">KARAOKÊ 5.0</div>
+        <div id="k50-boot-msg" style="margin-top:8px;font-size:14px;color:#d4d4d8;">Carregando sistema de palco...</div>
+        <button id="k50-boot-btn" type="button" onclick="window.location.reload()">Tentar novamente</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

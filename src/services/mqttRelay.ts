@@ -9,8 +9,57 @@ const BROKERS = [
   'wss://broker.hivemq.com:8884/mqtt'
 ];
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const _nativeEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const _nativeDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+
+const encoder = {
+  encode(str: string): Uint8Array {
+    if (_nativeEncoder) return _nativeEncoder.encode(str);
+    const out: number[] = [];
+    for (let i = 0; i < str.length; i++) {
+      let c = str.charCodeAt(i);
+      if (c < 0x80) {
+        out.push(c);
+      } else if (c < 0x800) {
+        out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+      } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+        const next = str.charCodeAt(++i);
+        const cp = 0x10000 + (((c & 0x3ff) << 10) | (next & 0x3ff));
+        out.push(
+          0xf0 | (cp >> 18),
+          0x80 | ((cp >> 12) & 0x3f),
+          0x80 | ((cp >> 6) & 0x3f),
+          0x80 | (cp & 0x3f)
+        );
+      } else {
+        out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+      }
+    }
+    return new Uint8Array(out);
+  }
+};
+
+const decoder = {
+  decode(bytes: Uint8Array): string {
+    if (_nativeDecoder) return _nativeDecoder.decode(bytes);
+    let str = '';
+    for (let i = 0; i < bytes.length; i++) {
+      const c = bytes[i];
+      if (c < 0x80) {
+        str += String.fromCharCode(c);
+      } else if (c < 0xe0 && i + 1 < bytes.length) {
+        str += String.fromCharCode(((c & 0x1f) << 6) | (bytes[++i] & 0x3f));
+      } else if (c < 0xf0 && i + 2 < bytes.length) {
+        str += String.fromCharCode(((c & 0x0f) << 12) | ((bytes[++i] & 0x3f) << 6) | (bytes[++i] & 0x3f));
+      } else if (i + 3 < bytes.length) {
+        const cp = ((c & 0x07) << 18) | ((bytes[++i] & 0x3f) << 12) | ((bytes[++i] & 0x3f) << 6) | (bytes[++i] & 0x3f);
+        const offset = cp - 0x10000;
+        str += String.fromCharCode(0xd800 + (offset >> 10), 0xdc00 + (offset & 0x3ff));
+      }
+    }
+    return str;
+  }
+};
 
 function encodeRemainingLength(length: number): number[] {
   const bytes: number[] = [];

@@ -721,14 +721,14 @@ export const DualMonitorGuide: React.FC<DualMonitorGuideProps> = ({
             </div>
 
             {/* Badge top right */}
-            <div className="absolute top-3 right-3 bg-black/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-neutral-700/80 flex items-center gap-2 pointer-events-none shadow-lg z-20">
+            <div className="absolute top-3 right-3 bg-black px-3 py-1.5 rounded-xl border border-neutral-700 flex items-center gap-2 pointer-events-none shadow-lg z-20">
               <span className={`w-2 h-2 rounded-full ${activeIsPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
               <span className="text-[11px] font-bold text-white tracking-wider">VÍDEO INTEGRADO AO SISTEMA</span>
             </div>
 
             {/* CONTAGEM REGRESSIVA SINCRONIZADA EM TELA (Sobreposta ao vídeo) */}
             {activeIntermission && (
-              <div className="absolute inset-0 bg-neutral-950/92 backdrop-blur-sm z-30 flex flex-col items-center justify-center p-4 text-center animate-fade-in pointer-events-auto">
+              <div className="absolute inset-0 bg-neutral-950/95 z-30 flex flex-col items-center justify-center p-4 text-center pointer-events-auto">
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-400 text-neutral-950 font-black font-mono text-4xl sm:text-5xl flex items-center justify-center shadow-[0_0_35px_rgba(6,182,212,0.9)] animate-pulse mb-3">
                   {activeCountdown}
                 </div>
@@ -1071,7 +1071,7 @@ export const DualMonitorGuide: React.FC<DualMonitorGuideProps> = ({
 
   // Otherwise, render as modal over OperatorDashboard
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90">
       {content}
     </div>
   );

@@ -536,7 +536,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   return (
     <div className="min-h-[100dvh] w-full max-w-md mx-auto bg-neutral-950 text-neutral-100 flex flex-col relative border-x border-neutral-800/80 shadow-2xl selection:bg-rose-500 selection:text-white pb-28 pt-[env(safe-area-inset-top,0px)] overflow-x-hidden">
       {/* Mobile Top Header - Compact & Perfectly Framed */}
-      <header className="sticky top-0 z-30 bg-neutral-950/95 backdrop-blur-md px-3.5 py-2.5 border-b border-neutral-800/80 flex items-center justify-between gap-2 shadow-sm">
+      <header className="sticky top-0 z-30 bg-neutral-950 px-3.5 py-2.5 border-b border-neutral-800 flex items-center justify-between gap-2 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-rose-500 via-fuchsia-500 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-md shrink-0">
             <Youtube className="w-3.5 h-3.5" />
@@ -1165,7 +1165,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
       )}
 
       {/* Fixed Bottom Navigation Bar - Ergonomic, 1-tap thumb navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-neutral-950/95 backdrop-blur-lg border-t border-neutral-800/80 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-neutral-950 border-t border-neutral-800 px-2 py-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
         <div className="grid grid-cols-4 gap-1.5 text-center">
           <button
             type="button"
@@ -1230,7 +1230,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
       {/* Add To Queue Modal */}
       {modalSong && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90">
           <div className="w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl relative">
             <h3 className="text-lg font-bold font-display text-white mb-1">
               Confirmar Escolha

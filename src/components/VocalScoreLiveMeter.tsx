@@ -77,7 +77,7 @@ export const VocalScoreLiveMeter: React.FC<VocalScoreLiveMeterProps> = ({
   }
 
   return (
-    <div className="bg-neutral-950/90 border border-neutral-800/90 backdrop-blur-md p-3 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-3 text-white">
+    <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-3 text-white">
       {/* 1. Microfone da Mesa Bluetooth */}
       <div className="flex items-center gap-3">
         <button
@@ -131,7 +131,7 @@ export const VocalScoreLiveMeter: React.FC<VocalScoreLiveMeterProps> = ({
       <div className="flex items-center gap-3">
         <div className="text-right">
           <div className="text-[10px] text-neutral-400 uppercase font-bold tracking-wider">Pontuação da Voz</div>
-          <div className="text-2xl font-black font-display text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">
+          <div className="text-2xl font-black font-display text-cyan-300">
             {metrics.vocalScore} <span className="text-xs font-sans text-neutral-400 font-normal">pts</span>
           </div>
         </div>

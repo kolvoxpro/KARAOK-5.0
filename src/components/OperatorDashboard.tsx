@@ -406,7 +406,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col selection:bg-cyan-500 selection:text-black">
       {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-neutral-950/95 backdrop-blur-md border-b border-neutral-800 px-2.5 py-1.5 sm:px-6 sm:py-3">
+      <header className="sticky top-0 z-40 bg-neutral-950 border-b border-neutral-800 px-2.5 py-1.5 sm:px-6 sm:py-3">
         <div className="flex items-center justify-between gap-1.5 sm:gap-4">
           {/* Brand & Event info */}
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -905,7 +905,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                           </div>
                         )}
                       </div>
-                      <div className="absolute top-3 right-3 bg-black/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-neutral-700/80 flex items-center gap-2 pointer-events-none shadow-lg z-30">
+                      <div className="absolute top-3 right-3 bg-black px-3 py-1.5 rounded-xl border border-neutral-700 flex items-center gap-2 pointer-events-none shadow-lg z-30">
                         <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                         {isSecondMonitorOpen ? (
                           <span className="text-[11px] font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
@@ -919,7 +919,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
 
                       {/* Live Countdown Overlay on Operator Video Preview in Cockpit */}
                       {isIntermission && (
-                        <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-4 text-center animate-fade-in pointer-events-auto">
+                        <div className="absolute inset-0 bg-neutral-950/95 z-20 flex flex-col items-center justify-center p-4 text-center pointer-events-auto">
                           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-400 text-neutral-950 font-black font-mono text-4xl sm:text-5xl flex items-center justify-center shadow-[0_0_35px_rgba(6,182,212,0.9)] animate-pulse mb-3">
                             {intermissionCountdown}
                           </div>
@@ -1318,7 +1318,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
 
       {/* TEMPORIZADOR GRANDE NA TELA: PARA A PRÓXIMA MÚSICA DA FILA */}
       {isIntermission && !dismissIntermissionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-md animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/95">
           <div className="relative text-center p-8 sm:p-12 rounded-3xl bg-neutral-950 border-4 border-cyan-400 shadow-[0_0_100px_rgba(6,182,212,0.7)] max-w-2xl w-full">
             <button
               onClick={() => setDismissIntermissionModal(true)}
@@ -1373,7 +1373,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                   <Mic2 className="w-4 h-4 text-rose-400 animate-bounce" />
                   <span>A Seguir no Palco</span>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-300 to-cyan-300 font-display truncate">
+                <div className="text-2xl sm:text-3xl font-black text-amber-300 font-display truncate">
                   {nextSingerItem.singerName}
                 </div>
                 <div className="text-base font-bold text-neutral-200 truncate">
@@ -1407,7 +1407,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
 
       {/* Mobile activity toast notification */}
       {mobileActivityToast && (
-        <div className="fixed bottom-6 left-6 z-50 animate-bounce bg-neutral-950/95 border-2 border-cyan-400 text-white px-4 py-3 rounded-2xl shadow-2xl shadow-cyan-500/30 flex items-center gap-3 max-w-sm backdrop-blur-md">
+        <div className="fixed bottom-6 left-6 z-50 bg-neutral-950 border-2 border-cyan-400 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 max-w-sm">
           <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-700 flex items-center justify-center text-cyan-400 shrink-0">
             {mobileActivityToast.type === 'song' ? <Music2 className="w-5 h-5 text-cyan-400" /> : <Sparkles className="w-5 h-5 text-amber-400" />}
           </div>

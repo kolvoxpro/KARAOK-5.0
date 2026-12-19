@@ -53,7 +53,7 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90">
       <div className="w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-2xl relative text-center">
         <button
           onClick={onClose}
@@ -81,7 +81,7 @@ export const ScoreModal: React.FC<ScoreModalProps> = ({
             Pontuação Oficial
           </div>
 
-          <div className="text-6xl sm:text-7xl font-extrabold font-mono text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-fuchsia-400 to-cyan-400 tabular-nums">
+          <div className="text-6xl sm:text-7xl font-extrabold font-mono text-amber-300 tabular-nums">
             {score}
           </div>
 
