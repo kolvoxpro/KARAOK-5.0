@@ -959,11 +959,11 @@ export const DualMonitorGuide: React.FC<DualMonitorGuideProps> = ({
           {/* QR Code Quick Preview in Monitor Guide */}
           <div className="p-3 bg-neutral-900 rounded-xl border border-neutral-800 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2.5">
-              <div className="bg-white p-1 rounded-lg shrink-0">
+              <div className="bg-white p-1.5 rounded-xl shrink-0">
                 <img
                   src={officialQrCodeImage || '/qrcode_facil.png'}
                   alt="QR Code"
-                  className="w-9 h-9 object-contain"
+                  className="w-20 h-20 object-contain"
                 />
               </div>
               <div>

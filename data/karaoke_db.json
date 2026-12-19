@@ -28,12 +28,25 @@
       "status": "active",
       "sessionCode": "KARAOKE50",
       "totalSingers": 14,
-      "totalSongsSung": 48,
-      "totalReactions": 469,
+      "totalSongsSung": 49,
+      "totalReactions": 470,
       "createdAt": "2026-10-03T14:58:22.562Z"
     }
   ],
   "songs": [
+    {
+      "id": "yt-k9OCGQl5HMI",
+      "title": "Bruno Mars",
+      "artist": "Risk It All",
+      "genre": "Pop",
+      "duration": 217,
+      "durationFormatted": "3:37",
+      "youtubeId": "k9OCGQl5HMI",
+      "thumbnail": "https://i.ytimg.com/vi/k9OCGQl5HMI/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBqLzl_8DDgiX06zNBhjg6gQg4KgB&rs=AOn4CLAoVdaig48Mb87ssj4k-VKNHTWomA",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
     {
       "id": "yt-test-liberado",
       "title": "Evidencias Liberada",
@@ -1199,44 +1212,33 @@
       ]
     }
   ],
-  "queue": [
-    {
-      "id": "q-1792251437135-1cv",
-      "songId": "yt-test-liberado",
-      "songTitle": "Evidencias Liberada",
-      "artist": "Chitaozinho",
-      "genre": "Pop",
-      "duration": 240,
-      "singerName": "Convidado VIP",
-      "pitchShift": 0,
-      "youtubeId": "abc1234",
-      "status": "playing",
-      "position": 1,
-      "addedAt": "2026-10-17T15:37:17.135Z",
-      "addedBy": "operator",
-      "estimatedWaitMinutes": 0
-    }
-  ],
-  "reactions": [
-    {
-      "id": "r-1",
-      "type": "fire",
-      "emoji": "🔥",
-      "senderName": "Maria Teste",
-      "timestamp": 1792251450000
-    }
-  ],
+  "queue": [],
+  "reactions": [],
   "reactionCounts": {
-    "fire": 1,
+    "fire": 0,
     "applause": 0,
     "heart": 0,
     "laugh": 0,
     "mic": 0,
     "star": 0,
     "rocket": 0,
-    "total": 1
+    "total": 0
   },
   "scores": [
+    {
+      "id": "sc-1797377546288",
+      "songTitle": "Evidencias Liberada",
+      "artist": "Chitaozinho",
+      "singerName": "Convidado VIP",
+      "finalScore": 92,
+      "vocalScore": 91,
+      "energyScore": 92,
+      "crowdScore": 92,
+      "totalReactions": 18,
+      "mode": "microphone",
+      "performedAt": "2026-12-15T23:32:26.288Z",
+      "eventId": "evt-sabado"
+    },
     {
       "id": "sc-1792250252201",
       "songTitle": "Festa no Ape",
@@ -1740,6 +1742,48 @@
     }
   ],
   "logs": [
+    {
+      "id": "log-1797687547376-pznz",
+      "timestamp": "2026-12-19T13:39:07.376Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792251437135-1cv"
+    },
+    {
+      "id": "log-1797687546688-7w04",
+      "timestamp": "2026-12-19T13:39:06.688Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-mob-1797376950932-zpc"
+    },
+    {
+      "id": "log-1797377546288-f13e",
+      "timestamp": "2026-12-15T23:32:26.288Z",
+      "action": "SCORE_RECORDED",
+      "details": "Nota registrada: 92 para Convidado VIP (Evidencias Liberada)"
+    },
+    {
+      "id": "log-1797377546283-yb1f",
+      "timestamp": "2026-12-15T23:32:26.283Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidencias Liberada para Convidado VIP"
+    },
+    {
+      "id": "log-1797377546109-7ojv",
+      "timestamp": "2026-12-15T23:32:26.109Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-1792251437135-1cv"
+    },
+    {
+      "id": "log-1797377486088-h9gu",
+      "timestamp": "2026-12-15T23:31:26.088Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Bruno Mars para Even"
+    },
+    {
+      "id": "log-1797377486087-h95g",
+      "timestamp": "2026-12-15T23:31:26.087Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Bruno Mars - Risk It All"
+    },
     {
       "id": "log-1792251437135-dl7p",
       "timestamp": "2026-10-17T15:37:17.135Z",
@@ -2297,48 +2341,6 @@
       "timestamp": "2026-10-04T17:52:07.126Z",
       "action": "QUEUE_REMOVE",
       "details": "Item removido da fila: q-1791136284480-n3y"
-    },
-    {
-      "id": "log-1791136314640-z5ex",
-      "timestamp": "2026-10-04T17:51:54.640Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Tarde de Outubro para ADRIANO JOSE DA SILVA"
-    },
-    {
-      "id": "log-1791136314640-dgvp",
-      "timestamp": "2026-10-04T17:51:54.640Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Tarde de Outubro - CPM 22"
-    },
-    {
-      "id": "log-1791136284480-luu8",
-      "timestamp": "2026-10-04T17:51:24.480Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: CPM 22 para ada"
-    },
-    {
-      "id": "log-1791136268942-vw13",
-      "timestamp": "2026-10-04T17:51:08.942Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791136248761-zo9"
-    },
-    {
-      "id": "log-1791136253470-4ia0",
-      "timestamp": "2026-10-04T17:50:53.470Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791136220242-pfm"
-    },
-    {
-      "id": "log-1791136248761-0n1h",
-      "timestamp": "2026-10-04T17:50:48.761Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: CPM 22 para add"
-    },
-    {
-      "id": "log-1791136248760-m7bx",
-      "timestamp": "2026-10-04T17:50:48.760Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: CPM 22 - ⭐ Dias Atrás (Pensava em Você, Não é Assim, Mas Olho Pra Trás)"
     }
   ]
 }

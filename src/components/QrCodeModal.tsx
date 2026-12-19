@@ -24,6 +24,7 @@ import {
 import { KaraokeEvent } from '../types';
 import { api } from '../services/api';
 import { safeStorage } from '../utils/storage';
+import { normalizeShareableUrl, buildMobileUrl } from '../utils/url';
 
 interface QrCodeModalProps {
   isOpen: boolean;
@@ -50,10 +51,10 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Dynamic public shared URL using current active origin
+  // Dynamic public shared URL using current active origin (auto-converts private ais-dev to shareable ais-pre)
   const getSharedCloudUrl = () => {
     if (typeof window !== 'undefined' && window.location.origin) {
-      return window.location.origin;
+      return normalizeShareableUrl(window.location.origin);
     }
     return '';
   };
@@ -70,7 +71,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
         setCustomImage(storedImage);
         setModeTab('custom_image');
       } else if (storedUrl && !storedUrl.includes('192.168.')) {
-        setCustomFullUrl(storedUrl);
+        setCustomFullUrl(normalizeShareableUrl(storedUrl));
       }
 
       api.getNetworkInfo().then((info) => {
@@ -81,7 +82,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
           setModeTab('cloud');
         }
         if (info.customUrl && !info.customUrl.includes('192.168.')) {
-          setCustomFullUrl(info.customUrl);
+          setCustomFullUrl(normalizeShareableUrl(info.customUrl));
         }
 
         if (info.showQrDuringSongs !== undefined) {
@@ -96,13 +97,13 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   // Compute active base URL for QR Code
   const getActiveBaseUrl = () => {
     if (modeTab === 'custom_url' && customFullUrl.trim()) {
-      return customFullUrl.trim();
+      return normalizeShareableUrl(customFullUrl.trim());
     }
     return defaultPublicUrl;
   };
 
   const effectiveBaseUrl = getActiveBaseUrl();
-  const mobileUrl = `${effectiveBaseUrl}${effectiveBaseUrl.includes('?') ? '&' : '?'}mode=mobile&session=${sessionCode}`;
+  const mobileUrl = buildMobileUrl(effectiveBaseUrl, sessionCode);
 
   // Generate QR Code image when in cloud or custom_url mode
   useEffect(() => {
@@ -145,7 +146,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   };
 
   const handleSaveAndBroadcast = async () => {
-    const finalUrl = modeTab === 'custom_url' ? customFullUrl.trim() : effectiveBaseUrl;
+    const finalUrl = normalizeShareableUrl(modeTab === 'custom_url' ? customFullUrl.trim() : effectiveBaseUrl);
     const finalImage = modeTab === 'custom_image' ? customImage : '';
 
     safeStorage.setItem('karaoke50_preferred_qr_url', finalUrl);

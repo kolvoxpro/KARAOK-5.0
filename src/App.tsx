@@ -132,6 +132,8 @@ export default function App() {
   const playbackTimerRef = useRef<any>(null);
   const countdownTimerRef = useRef<any>(null);
   const seenReactionIdsRef = useRef<Set<string>>(new Set());
+  const seenVoteIdsRef = useRef<Set<string>>(new Set());
+  const recentlyRemovedIdsRef = useRef<Set<string>>(new Set());
   const isTransitioningRef = useRef<boolean>(false);
   const lastActiveQueueItemIdRef = useRef<string | null>(null);
   const hasEverStartedRef = useRef<string | null>(null);
@@ -264,7 +266,12 @@ export default function App() {
         ]);
 
         if (userRes) setCurrentUser(userRes);
-        if (eventRes) setEvent(eventRes);
+        if (eventRes) {
+          setEvent(eventRes);
+          if (eventRes.sessionCode) {
+            cloudSync.setSession(eventRes.sessionCode);
+          }
+        }
         if (songsRes && songsRes.length > 0) setSongs(songsRes);
         if (queueRes) {
           setQueue(queueRes);
@@ -306,13 +313,15 @@ export default function App() {
         if (type === 'REACTION_ADDED') {
           handleIncomingReaction(data.reaction, data.counts);
         } else if (type === 'CROWD_VOTE_ADDED') {
-          if (data?.averageScore !== undefined) {
-            setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, data.averageScore, prev + (data.vote?.score || 0))));
+          if (data) {
+            handleIncomingCrowdVote(data.vote, data.averageScore);
           }
         } else if (type === 'CROWD_VOTES_CLEARED') {
+          seenVoteIdsRef.current.clear();
           setCrowdAverageScore(0);
         } else if (type === 'SONG_STARTED') {
           // Automatic playback started for next song! Simultaneous execution on Monitor 2
+          seenVoteIdsRef.current.clear();
           setCrowdAverageScore(0);
           setIsIntermission(false);
           setShowingScore(false);
@@ -412,6 +421,7 @@ export default function App() {
           setQueue(data);
         } else if (type === 'SONG_QUEUED' && data?.item) {
           const item = data.item;
+          if (recentlyRemovedIdsRef.current.has(item.id)) return;
           setQueue((prev) => {
             if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
               return prev;
@@ -471,9 +481,7 @@ export default function App() {
       } else if (e.key === 'karaoke50_live_crowd_vote' && e.newValue) {
         try {
           const parsedV = JSON.parse(e.newValue);
-          if (parsedV.averageScore !== undefined) {
-            setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, parsedV.averageScore)));
-          }
+          handleIncomingCrowdVote(parsedV.vote, parsedV.averageScore);
         } catch {}
       } else if (e.key === 'karaoke50_offline_queue' && e.newValue) {
         try {
@@ -508,10 +516,11 @@ export default function App() {
           if (payload.type === 'REACTION_ADDED') {
             handleIncomingReaction(payload.data.reaction, payload.data.counts);
           } else if (payload.type === 'CROWD_VOTE_ADDED') {
-            if (payload.data?.averageScore !== undefined) {
-              setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, payload.data.averageScore)));
+            if (payload.data) {
+              handleIncomingCrowdVote(payload.data.vote, payload.data.averageScore);
             }
           } else if (payload.type === 'CROWD_VOTES_CLEARED') {
+            seenVoteIdsRef.current.clear();
             setCrowdAverageScore(0);
           } else if (payload.type === 'REACTIONS_RESET') {
             setReactionCounts(payload.data.counts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
@@ -546,31 +555,12 @@ export default function App() {
         ]);
         if (qRes && Array.isArray(qRes)) {
           setQueue((prevQueue) => {
-            // Deduplicate incoming qRes by id
-            const uniqueIncoming = qRes.filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
-
-            // Find items in prevQueue added via mobile/cloudSync that haven't shown up in uniqueIncoming yet
-            const missingInServer = prevQueue.filter(
-              (p) => !uniqueIncoming.some((s) => s.id === p.id || (s.songId === p.songId && s.singerName.toLowerCase() === p.singerName.toLowerCase()))
+            // Authoritative server queue: never auto-re-add removed/finished songs
+            const uniqueIncoming = qRes.filter(
+              (item, idx, arr) =>
+                !recentlyRemovedIdsRef.current.has(item.id) &&
+                arr.findIndex((x) => x.id === item.id) === idx
             );
-
-            if (missingInServer.length > 0) {
-              // Push missing items to backend so backend doesn't lose them
-              missingInServer.forEach((m) => {
-                api.addToQueue(m.songId, m.singerName, m.pitchShift || 0, m.addedBy, {
-                  id: m.id,
-                  youtubeId: m.youtubeId,
-                  songTitle: m.songTitle,
-                  artist: m.artist,
-                  genre: m.genre,
-                  duration: m.duration,
-                  thumbnail: m.thumbnail
-                }).catch(() => {});
-              });
-              const merged = [...uniqueIncoming, ...missingInServer];
-              return merged.filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
-            }
-
             if (prevQueue.length !== uniqueIncoming.length) return uniqueIncoming;
             const hasDiff = uniqueIncoming.some((item, idx) => {
               const prev = prevQueue[idx];
@@ -580,8 +570,16 @@ export default function App() {
           });
         }
         // Pontuação acumula de forma contínua sem diminuir e sem sumir (máximo 200 pts)
-        if (crowdRes && typeof crowdRes.averageScore === 'number' && crowdRes.averageScore > 0) {
-          setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, crowdRes.averageScore)));
+        if (crowdRes) {
+          if (Array.isArray(crowdRes.votes) && crowdRes.votes.length > 0) {
+            crowdRes.votes.forEach((v: any) => {
+              if (v?.id && !seenVoteIdsRef.current.has(v.id)) {
+                handleIncomingCrowdVote(v, crowdRes.averageScore);
+              }
+            });
+          } else if (typeof crowdRes.averageScore === 'number' && crowdRes.averageScore > 0) {
+            setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, crowdRes.averageScore)));
+          }
         }
         // Reações somam sem limites de forma contínua sem diminuir e sem sumir
         if (res.counts && typeof res.counts.total === 'number' && res.counts.total > 0) {
@@ -608,15 +606,30 @@ export default function App() {
     // Global Cloud Relay handler for real-time mobile sync across separate networks & domains
     const unsubscribeCloud = cloudSync.subscribe((msg) => {
       const { type, data } = msg;
+      const isRemote = !msg.senderId || msg.senderId !== cloudSync.getClientId();
       if (type === 'REACTION_ADDED' && data?.reaction) {
         handleIncomingReaction(data.reaction, data.counts);
+        // Persist remote mobile reactions into local server DB so TV/rail/polling stay in sync
+        if (isRemote && data.reaction.id) {
+          api.sendReaction(data.reaction.type, data.reaction.senderName || 'Convidado', data.reaction.id).catch(() => {});
+        }
       } else if (type === 'CROWD_VOTE_ADDED' && data) {
-        if (data.averageScore !== undefined) {
-          setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, data.averageScore, prev + (data.vote?.score || 0))));
+        handleIncomingCrowdVote(data.vote, data.averageScore);
+        // Persist remote mobile votes into local server DB so TV and final scoring see them
+        if (isRemote && data.vote?.id) {
+          api.sendCrowdVote(
+            data.vote.singerName || 'Cantor Atual',
+            data.vote.voterName || 'Convidado',
+            Number(data.vote.score) || 10,
+            data.vote.voterId || 'mobile',
+            data.vote.id
+          ).catch(() => {});
         }
       } else if (type === 'CROWD_VOTES_CLEARED') {
+        seenVoteIdsRef.current.clear();
         setCrowdAverageScore(0);
       } else if (type === 'SONG_STARTED') {
+        seenVoteIdsRef.current.clear();
         setCrowdAverageScore(0);
         setIsIntermission(false);
         setShowingScore(false);
@@ -684,6 +697,7 @@ export default function App() {
         setIsSecondMonitorOpen(false);
       } else if (type === 'SONG_QUEUED' && data?.item) {
         const item = data.item;
+        if (recentlyRemovedIdsRef.current.has(item.id)) return;
         setQueue((prev) => {
           if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
             return prev;
@@ -770,29 +784,8 @@ export default function App() {
       }
     });
 
-    // Also poll recent cloud messages on startup with deduplication
-    cloudSync.pollRecentMessages().then((msgs) => {
-      msgs.forEach((msg) => {
-        if (msg.type === 'SONG_QUEUED' && msg.data?.item) {
-          const item = msg.data.item;
-          setQueue((prev) => {
-            if (prev.some((q) => q.id === item.id || (q.songId === item.songId && q.singerName.toLowerCase() === item.singerName.toLowerCase()))) {
-              return prev;
-            }
-            return [...prev, item];
-          });
-          api.addToQueue(item.songId, item.singerName, item.pitchShift || 0, 'mobile', {
-            id: item.id,
-            youtubeId: item.youtubeId,
-            songTitle: item.songTitle,
-            artist: item.artist,
-            genre: item.genre,
-            duration: item.duration,
-            thumbnail: item.thumbnail
-          }).catch(() => {});
-        }
-      });
-    }).catch(() => {});
+    // Do not auto-replay old cloud messages into the queue on startup;
+    // songs only enter the queue when someone explicitly adds them live.
 
     return () => {
       if (eventSource) eventSource.close();
@@ -802,9 +795,26 @@ export default function App() {
     };
   }, []);
 
+  const handleIncomingCrowdVote = (vote?: any, averageScore?: number) => {
+    const voteId = vote?.id;
+    if (voteId && seenVoteIdsRef.current.has(voteId)) {
+      if (typeof averageScore === 'number') {
+        setCrowdAverageScore((prev) => Math.min(200, Math.max(prev, averageScore)));
+      }
+      return;
+    }
+    if (voteId) {
+      seenVoteIdsRef.current.add(voteId);
+    }
+    setCrowdAverageScore((prev) =>
+      Math.min(200, Math.max(prev, averageScore || 0, prev + (vote?.score || 0)))
+    );
+  };
+
   const handleIncomingReaction = (reaction: LiveReaction, counts?: ReactionCounts) => {
     if (!reaction) return;
-    if (!seenReactionIdsRef.current.has(reaction.id)) {
+    const isNew = !reaction.id || !seenReactionIdsRef.current.has(reaction.id);
+    if (reaction.id && isNew) {
       seenReactionIdsRef.current.add(reaction.id);
       setReactions((prev) => [...prev.slice(-30), reaction]);
     }
@@ -812,10 +822,12 @@ export default function App() {
     // Reações somam sem limites de forma contínua exclusivamente quando enviado emoji
     if (counts && typeof counts.fire === 'number') {
       setReactionCounts((prev) => {
-        const nextTotal = Math.max((prev.total || 0) + 1, counts.total);
+        const nextTotal = isNew
+          ? Math.max((prev.total || 0) + 1, counts.total)
+          : Math.max(prev.total || 0, counts.total);
         return { ...counts, total: nextTotal };
       });
-    } else {
+    } else if (isNew) {
       setReactionCounts((prev) => {
         const next = { ...prev };
         const k = reaction.type as keyof ReactionCounts;
@@ -1026,6 +1038,7 @@ export default function App() {
         setReactions([]);
         setCrowdAverageScore(0);
         seenReactionIdsRef.current.clear();
+        seenVoteIdsRef.current.clear();
         api.resetReactions().catch(() => {});
         api.resetCrowdVotes().catch(() => {});
 
@@ -1132,6 +1145,7 @@ export default function App() {
       })();
 
       // Identify next song in the queue
+      recentlyRemovedIdsRef.current.add(currentQueueItem.id);
       const remainingQueue = queue.filter((q) => q.id !== currentQueueItem.id);
 
       // Remove the finished song immediately from queue
@@ -1163,6 +1177,7 @@ export default function App() {
         setReactions([]);
         setCrowdAverageScore(0);
         seenReactionIdsRef.current.clear();
+        seenVoteIdsRef.current.clear();
         api.resetReactions().catch(() => {});
         api.resetCrowdVotes().catch(() => {});
         if (syncChannel) {
@@ -1221,6 +1236,7 @@ export default function App() {
       setReactions([]);
       setCrowdAverageScore(0);
       seenReactionIdsRef.current.clear();
+      seenVoteIdsRef.current.clear();
       api.resetReactions().catch(() => {});
       api.resetCrowdVotes().catch(() => {});
 
@@ -1340,6 +1356,7 @@ export default function App() {
         if (syncChannel) {
           syncChannel.postMessage({ type: 'REACTION_ADDED', data: res });
         }
+        cloudSync.publish('REACTION_ADDED', res);
         try {
           localStorage.setItem('karaoke50_live_reaction', JSON.stringify(res));
         } catch {}
@@ -1370,6 +1387,7 @@ export default function App() {
   };
 
   const handleRemoveFromQueue = async (id: string) => {
+    recentlyRemovedIdsRef.current.add(id);
     const updated = await api.removeFromQueue(id);
     setQueue(updated);
     if (syncChannel) {

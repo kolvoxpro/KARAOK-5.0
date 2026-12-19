@@ -365,6 +365,9 @@ class Database {
   }
 
   public addReaction(reaction: LiveReaction) {
+    if (reaction.id && this.data.reactions.some((r) => r.id === reaction.id)) {
+      return { reaction, counts: this.data.reactionCounts };
+    }
     this.data.reactions.push(reaction);
     if (this.data.reactions.length > 50) {
       this.data.reactions.shift();

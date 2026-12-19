@@ -3,17 +3,37 @@
  * Connects any mobile phones (iOS / Android / 4G / 5G / WiFi), tablets,
  * laptops, TVs, and operator consoles seamlessly across different domains
  * (ais-dev, ais-pre, localhost, or production) with ultra-low latency (<50ms).
+ *
+ * Primary cross-device transport: MQTT 3.1.1 over Secure WebSocket (no polling, no 60 req/5min limit).
+ * Secondary backup: ntfy.sh SSE + rare catch-up (only for critical user actions, never high-frequency ticks).
  */
+
+import { safeStorage } from '../utils/storage';
+import { MqttWsRelay } from './mqttRelay';
 
 const APPLET_ID = '2aa9c5b5-3c54-4029-aac4-fbcf26ac6193';
 const DEFAULT_SESSION = 'KARAOKE50';
 
-function getTopicName(sessionCode = DEFAULT_SESSION): string {
-  const cleanCode = (sessionCode || DEFAULT_SESSION).replace(/[^a-zA-Z0-9_-]/g, '');
-  return `karaoke50_${APPLET_ID.slice(0, 8)}_${cleanCode}`;
+function getInitialSessionCode(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('session');
+      if (fromUrl && fromUrl.trim()) return fromUrl.trim();
+    } catch {}
+  }
+  return DEFAULT_SESSION;
 }
 
-import { safeStorage } from '../utils/storage';
+function getTopicName(sessionCode = DEFAULT_SESSION): string {
+  const cleanCode = (sessionCode || DEFAULT_SESSION).replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase();
+  return `karaoke50_${APPLET_ID.slice(0, 8)}_${cleanCode || DEFAULT_SESSION}`;
+}
+
+function getMqttTopicName(sessionCode = DEFAULT_SESSION): string {
+  const cleanCode = (sessionCode || DEFAULT_SESSION).replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase();
+  return `karaoke50/${APPLET_ID.slice(0, 8)}/${cleanCode || DEFAULT_SESSION}`;
+}
 
 export interface SyncMessage {
   type: string;
@@ -28,13 +48,16 @@ class CloudSyncService {
   private handlers: Set<MessageHandler> = new Set();
   private localEventSource: EventSource | null = null;
   private cloudEventSource: EventSource | null = null;
-  private currentTopic: string = getTopicName();
+  private mqttRelay: MqttWsRelay | null = null;
+  private currentSession: string = getInitialSessionCode();
+  private currentTopic: string = getTopicName(this.currentSession);
+  private currentMqttTopic: string = getMqttTopicName(this.currentSession);
   private broadcastChannel: BroadcastChannel | null = null;
   private seenMessageKeys: Set<string> = new Set();
   private clientId: string = `client_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   private reconnectCloudTimer: any = null;
   private reconnectLocalTimer: any = null;
-  private pollInterval: any = null;
+  private lastNtfyPollAt: number = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -55,22 +78,31 @@ class CloudSyncService {
         }
       } catch {}
 
-      // 2. Start global cloud relay and local server streams
+      // 2. Primary cross-device real-time transport: MQTT over Secure WebSocket
+      this.connectMqttRelay();
+
+      // 3. Secondary backup: ntfy.sh SSE (no aggressive polling!) + local server SSE
       this.connectCloudStream();
       this.connectLocalStream();
 
-      // 3. Keep-alive catch-up polling every 8s
-      this.pollInterval = setInterval(() => {
-        this.pollRecentMessages().catch(() => {});
-      }, 8000);
-
-      // Re-poll on visibility change / window focus
+      // Reconnect / light catch-up on visibility change or network restore
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
+          if (!this.mqttRelay?.isConnected()) {
+            this.connectMqttRelay();
+          }
+          if (!this.cloudEventSource) {
+            this.connectCloudStream();
+          }
+          if (!this.localEventSource) {
+            this.connectLocalStream();
+          }
           this.pollRecentMessages().catch(() => {});
         }
       });
+
       window.addEventListener('online', () => {
+        this.connectMqttRelay();
         this.connectCloudStream();
         this.connectLocalStream();
         this.pollRecentMessages().catch(() => {});
@@ -79,9 +111,14 @@ class CloudSyncService {
   }
 
   public setSession(sessionCode: string) {
-    const newTopic = getTopicName(sessionCode);
+    const clean = (sessionCode || DEFAULT_SESSION).trim();
+    const newTopic = getTopicName(clean);
+    const newMqttTopic = getMqttTopicName(clean);
     if (newTopic !== this.currentTopic) {
+      this.currentSession = clean;
       this.currentTopic = newTopic;
+      this.currentMqttTopic = newMqttTopic;
+      this.mqttRelay?.setTopic(newMqttTopic);
       this.connectCloudStream();
     }
   }
@@ -90,10 +127,35 @@ class CloudSyncService {
     return this.currentTopic;
   }
 
+  public getClientId(): string {
+    return this.clientId;
+  }
+
+  private connectMqttRelay() {
+    if (typeof window === 'undefined') return;
+    if (this.mqttRelay) {
+      if (this.mqttRelay.isConnected()) return;
+      this.mqttRelay.destroy();
+      this.mqttRelay = null;
+    }
+
+    try {
+      this.mqttRelay = new MqttWsRelay(this.currentMqttTopic, this.clientId, (payloadText) => {
+        try {
+          const inner = JSON.parse(payloadText);
+          if (inner && inner.type) {
+            if (inner.senderId && inner.senderId === this.clientId) {
+              return;
+            }
+            this.handleIncoming(inner);
+          }
+        } catch {}
+      });
+    } catch {}
+  }
+
   /**
-   * Connect to Global Real-time Cloud Relay (ntfy.sh SSE)
-   * Connects mobile phones and operator across ANY domain (ais-pre vs ais-dev),
-   * ANY network (4G/5G mobile vs home WiFi) with zero authentication barriers.
+   * Secondary backup stream via ntfy.sh SSE (1 persistent connection, zero polling spam)
    */
   private connectCloudStream() {
     if (typeof window === 'undefined') return;
@@ -117,7 +179,6 @@ class CloudSyncService {
           if (raw && raw.event === 'message' && raw.message) {
             const inner = typeof raw.message === 'string' ? JSON.parse(raw.message) : raw.message;
             if (inner && inner.type) {
-              // Ignore self-echo
               if (inner.senderId && inner.senderId === this.clientId) {
                 return;
               }
@@ -134,7 +195,7 @@ class CloudSyncService {
         this.cloudEventSource = null;
         this.reconnectCloudTimer = setTimeout(() => {
           this.connectCloudStream();
-        }, 4000);
+        }, 15000);
       };
     } catch {}
   }
@@ -181,42 +242,54 @@ class CloudSyncService {
     } catch {}
   }
 
+  private buildDedupKey(msg: SyncMessage): string {
+    const specificId =
+      msg.data?.item?.id ||
+      msg.data?.reaction?.id ||
+      msg.data?.vote?.id ||
+      '';
+    if (specificId) {
+      return `${msg.type}_${specificId}`;
+    }
+    const queueHint =
+      msg.type === 'QUEUE_UPDATED' && Array.isArray(msg.data)
+        ? `q_len_${msg.data.length}`
+        : '';
+    return `${msg.type}_${queueHint}_${msg.senderId || ''}_${msg.timestamp || 0}`;
+  }
+
   /**
    * Process and deduplicate incoming sync messages
    */
   private handleIncoming(msg: SyncMessage) {
     if (!msg || !msg.type) return;
 
-    // Unique deduplication key
-    const specificId =
-      msg.data?.item?.id ||
-      msg.data?.reaction?.id ||
-      msg.data?.vote?.id ||
-      (msg.type === 'QUEUE_UPDATED' && Array.isArray(msg.data) ? `q_len_${msg.data.length}` : '') ||
-      '';
-
-    const msgKey = `${msg.type}_${specificId}_${msg.timestamp || 0}`;
-
+    const msgKey = this.buildDedupKey(msg);
     if (this.seenMessageKeys.has(msgKey)) {
-      return; // Deduplicate
+      return;
     }
 
     this.seenMessageKeys.add(msgKey);
-    if (this.seenMessageKeys.size > 300) {
+    if (this.seenMessageKeys.size > 400) {
       const arr = Array.from(this.seenMessageKeys);
-      this.seenMessageKeys = new Set(arr.slice(-150));
+      this.seenMessageKeys = new Set(arr.slice(-200));
     }
 
     this.notifyHandlers(msg);
   }
 
   /**
-   * Poll recent messages from global cloud relay to recover any missed packets
+   * Throttled catch-up poll on startup/visibility/online (at most once every 20s)
+   * so we never hit ntfy.sh's 60 requests / 5 minutes rate limit.
    */
   public async pollRecentMessages(): Promise<SyncMessage[]> {
     if (typeof window === 'undefined') return [];
+    const now = Date.now();
+    if (now - this.lastNtfyPollAt < 20000) return [];
+    this.lastNtfyPollAt = now;
+
     try {
-      const res = await fetch(`https://ntfy.sh/${this.currentTopic}/json?since=30s&poll=1`);
+      const res = await fetch(`https://ntfy.sh/${this.currentTopic}/json?since=2m&poll=1`);
       if (res.ok) {
         const text = await res.text();
         const lines = text.trim().split('\n');
@@ -258,7 +331,7 @@ class CloudSyncService {
   }
 
   /**
-   * Broadcast message to ALL devices globally across separate networks and tabs
+   * Broadcast message to ALL devices globally across separate networks and domains
    */
   public async publish(type: string, data: any) {
     const payload: SyncMessage = {
@@ -268,14 +341,7 @@ class CloudSyncService {
       timestamp: Date.now()
     };
 
-    // Mark our own message key as seen so we don't process it if echoed
-    const specificId =
-      data?.item?.id ||
-      data?.reaction?.id ||
-      data?.vote?.id ||
-      (type === 'QUEUE_UPDATED' && Array.isArray(data) ? `q_len_${data.length}` : '') ||
-      '';
-    const msgKey = `${type}_${specificId}_${payload.timestamp}`;
+    const msgKey = this.buildDedupKey(payload);
     this.seenMessageKeys.add(msgKey);
 
     // 1. Notify local handlers immediately (0ms latency for sender tab)
@@ -309,7 +375,7 @@ class CloudSyncService {
 
     const jsonString = JSON.stringify(payload);
 
-    // 4. Publish to server route so backend broadcasts to all SSE/Long-Poll clients & persists to DB
+    // 4. Publish to local backend route (same-origin SSE/Long-Poll + DB persistence)
     try {
       fetch('/api/realtime/publish', {
         method: 'POST',
@@ -318,14 +384,31 @@ class CloudSyncService {
       }).catch(() => {});
     } catch {}
 
-    // 5. Best-effort post to cloud topic
-    try {
-      fetch(`https://ntfy.sh/${this.currentTopic}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: jsonString
-      }).catch(() => {});
-    } catch {}
+    // Skip high-frequency local-only heartbeats/ticks for external cloud relays
+    const isLocalOnly =
+      type === 'PUBLIC_SCREEN_HEARTBEAT' ||
+      type === 'PUBLIC_SCREEN_CLOSED' ||
+      type === 'INTERMISSION_TICK';
+
+    if (isLocalOnly) return;
+
+    // 5. Primary cross-device relay: MQTT over WSS (instant, unlimited, works across ais-pre <-> ais-dev)
+    if (this.mqttRelay) {
+      this.mqttRelay.publish(jsonString);
+    }
+
+    // 6. Backup HTTP push to ntfy.sh ONLY for critical song queue events
+    // (preserves ntfy.sh 250 msg/day quota for recovery if a tab opens later)
+    const isCriticalQueueEvent = type === 'SONG_QUEUED' || type === 'QUEUE_UPDATED' || type === 'SONG_STARTED';
+    if (isCriticalQueueEvent) {
+      try {
+        fetch(`https://ntfy.sh/${this.currentTopic}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: jsonString
+        }).catch(() => {});
+      } catch {}
+    }
   }
 }
 

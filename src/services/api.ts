@@ -12,6 +12,7 @@ import {
   SupportTicket
 } from '../types';
 import { INITIAL_SONGS } from '../data/initialCatalog';
+import { normalizeShareableUrl } from '../utils/url';
 
 // Offline fallback state in localStorage for complete zero-downtime offline support
 const OFFLINE_KEY_QUEUE = 'karaoke50_offline_queue';
@@ -326,19 +327,19 @@ export const api = {
   },
 
   // Reactions
-  async sendReaction(type: string, senderName = 'Convidado'): Promise<any> {
+  async sendReaction(type: string, senderName = 'Convidado', id?: string): Promise<any> {
     try {
       const res = await fetch('/api/reactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, senderName })
+        body: JSON.stringify({ id, type, senderName })
       });
       if (res.ok) return await res.json();
     } catch (e) {
       console.warn('sendReaction network error:', e);
     }
     return {
-      reaction: { id: `local-${Date.now()}`, type, emoji: '👏', senderName, timestamp: Date.now() },
+      reaction: { id: id || `local-${Date.now()}`, type, emoji: '👏', senderName, timestamp: Date.now() },
       counts: { total: 1 }
     };
   },
@@ -418,17 +419,17 @@ export const api = {
     return { votes: [], totalVotes: 0, averageScore: 0 };
   },
 
-  async sendCrowdVote(singerName: string, voterName: string, score: number, voterId?: string): Promise<{ vote: any; totalVotes: number; averageScore: number }> {
+  async sendCrowdVote(singerName: string, voterName: string, score: number, voterId?: string, id?: string): Promise<{ vote: any; totalVotes: number; averageScore: number }> {
     try {
       const res = await fetch('/api/crowd-votes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ singerName, voterName, score, voterId })
+        body: JSON.stringify({ id, singerName, voterName, score, voterId })
       });
       if (res.ok) return await res.json();
     } catch {}
     return {
-      vote: { id: `local-${Date.now()}`, voterId: voterId || 'local', singerName, voterName, score },
+      vote: { id: id || `local-${Date.now()}`, voterId: voterId || 'local', singerName, voterName, score },
       totalVotes: 1,
       averageScore: score
     };
@@ -639,8 +640,8 @@ export const api = {
       if (res.ok) return await res.json();
     } catch {}
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const publicSharedUrl = origin || 'https://ais-dev-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
-    const isLive = typeof window !== 'undefined' && window.location.hostname !== 'localhost' && !window.location.hostname.startsWith('192.168.');
+    const publicSharedUrl = normalizeShareableUrl(origin) || 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+    const isLive = typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && !window.location.hostname.startsWith('192.168.');
     return {
       lanIp: '192.168.1.100',
       lanUrl: 'http://192.168.1.100:3000',
@@ -649,7 +650,7 @@ export const api = {
       customUrl: '',
       customQrImage: '',
       showQrDuringSongs: true,
-      recommendedUrl: isLive ? publicSharedUrl : 'http://192.168.1.100:3000'
+      recommendedUrl: isLive ? publicSharedUrl : publicSharedUrl
     };
   },
 

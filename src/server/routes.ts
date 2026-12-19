@@ -135,10 +135,28 @@ apiRouter.post('/realtime/publish', (req: Request, res: Response) => {
   } else if (type === 'REACTION_ADDED' && data?.reaction) {
     db.addReaction(data.reaction);
   } else if (type === 'CROWD_VOTE_ADDED' && data) {
-    if (typeof data.averageScore === 'number') {
-      currentSongAccumulatedScore = Math.min(200, Math.max(currentSongAccumulatedScore, data.averageScore));
-    } else if (data.vote?.score) {
-      currentSongAccumulatedScore = Math.min(200, currentSongAccumulatedScore + data.vote.score);
+    const voteObj = data.vote;
+    const voteId = voteObj?.id;
+    const alreadyRecorded = voteId && activeCrowdVotes.some((v) => v.id === voteId);
+    if (!alreadyRecorded) {
+      if (voteObj) {
+        activeCrowdVotes.push({
+          id: voteId || `vote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+          voterId: voteObj.voterId || 'mobile',
+          singerName: voteObj.singerName || 'Cantor Atual',
+          voterName: voteObj.voterName || 'Convidado',
+          score: Number(voteObj.score) || 10,
+          timestamp: voteObj.timestamp || Date.now()
+        });
+      }
+      if (typeof data.vote?.score === 'number' && data.vote.score > 0) {
+        currentSongAccumulatedScore = Math.min(
+          200,
+          Math.max(currentSongAccumulatedScore + data.vote.score, Number(data.averageScore) || 0)
+        );
+      } else if (typeof data.averageScore === 'number') {
+        currentSongAccumulatedScore = Math.min(200, Math.max(currentSongAccumulatedScore, data.averageScore));
+      }
     }
   }
 
@@ -432,7 +450,7 @@ apiRouter.get('/reactions', (req: Request, res: Response) => {
 });
 
 apiRouter.post('/reactions', (req: Request, res: Response) => {
-  const { type, senderName } = req.body;
+  const { id, type, senderName } = req.body;
   const emojiMap: Record<string, string> = {
     fire: '🔥',
     applause: '👏',
@@ -445,9 +463,10 @@ apiRouter.post('/reactions', (req: Request, res: Response) => {
 
   const validTypes = Object.keys(emojiMap);
   const reactionType = validTypes.includes(type) ? type : 'applause';
+  const reactionId = id || `reac-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
 
   const newReaction: LiveReaction = {
-    id: `reac-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+    id: reactionId,
     type: reactionType as any,
     emoji: emojiMap[reactionType],
     senderName: senderName || 'Convidado na Plateia',
@@ -456,7 +475,7 @@ apiRouter.post('/reactions', (req: Request, res: Response) => {
   };
 
   const result = db.addReaction(newReaction);
-  broadcastSSE('REACTION_ADDED', { reaction: newReaction, counts: result.counts });
+  broadcastSSE('REACTION_ADDED', { reaction: result.reaction, counts: result.counts });
 
   res.status(201).json({ ...result });
 });
@@ -510,7 +529,17 @@ apiRouter.get('/crowd-votes', (_req: Request, res: Response) => {
 });
 
 apiRouter.post('/crowd-votes', (req: Request, res: Response) => {
-  const { singerName, voterName, voterId, score } = req.body;
+  const { id, singerName, voterName, voterId, score } = req.body;
+  const voteId = id || `vote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+  const existingVote = activeCrowdVotes.find((v) => v.id === voteId);
+  if (existingVote) {
+    return res.status(200).json({
+      vote: existingVote,
+      totalVotes: activeCrowdVotes.length,
+      averageScore: currentSongAccumulatedScore
+    });
+  }
+
   const rawScore = Number(score) || 10;
   // Points to add: accumulates without decreasing, max 200
   const pointsToAdd = Math.min(200, Math.max(1, Math.round(rawScore)));
@@ -522,7 +551,7 @@ apiRouter.post('/crowd-votes', (req: Request, res: Response) => {
   const displayName = voterName && String(voterName).trim() ? String(voterName).trim() : `Convidado #${activeCrowdVotes.length + 1}`;
 
   const recordedVote: CrowdVoteItem = {
-    id: `vote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+    id: voteId,
     voterId: phoneVoterId,
     singerName: singerName || 'Cantor Atual',
     voterName: displayName,
@@ -722,6 +751,35 @@ export function getActiveTunnelUrl(): string {
   return activeTunnelUrl;
 }
 
+export function normalizeShareableUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.hostname.startsWith('ais-dev-') && parsed.hostname.endsWith('.run.app')) {
+      parsed.hostname = parsed.hostname.replace(/^ais-dev-/, 'ais-pre-');
+    }
+    const cleanPath = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.origin}${cleanPath}${parsed.search}`;
+  } catch {
+    return trimmed
+      .replace(/^(https?:\/\/)ais-dev-([^/?#]+\.run\.app)/i, '$1ais-pre-$2')
+      .replace(/\/+$/, '');
+  }
+}
+
+export function buildMobileUrl(baseUrl: string, sessionCode = 'KARAOKE50'): string {
+  const cleanBase = normalizeShareableUrl(baseUrl);
+  const encodedSession = encodeURIComponent(sessionCode);
+  if (!cleanBase) {
+    return `/?mode=mobile&session=${encodedSession}`;
+  }
+  if (cleanBase.includes('?')) {
+    return `${cleanBase}&mode=mobile&session=${encodedSession}`;
+  }
+  return `${cleanBase}/?mode=mobile&session=${encodedSession}`;
+}
+
 // --- NETWORK & PUBLIC ACCESS INFO ---
 apiRouter.get('/network-info', (req: Request, res: Response) => {
   let lanIp = '192.168.1.100';
@@ -742,13 +800,16 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
   const host = forwardedHost || req.get('host') || '';
   const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
   const currentHostUrl = host ? `${protocol}://${host}` : '';
+  const isLocalHost = !currentHostUrl || /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.)/i.test(currentHostUrl);
 
-  let publicSharedUrl = currentHostUrl || process.env.APP_URL || '';
+  const publicSharedUrl = normalizeShareableUrl(
+    !isLocalHost ? currentHostUrl : (process.env.APP_URL || currentHostUrl)
+  );
   const devUrl = currentHostUrl || '';
 
-  // Priority: 1. Custom URL set by operator -> 2. Public Direct Tunnel (no Google login required) -> 3. Current host URL
+  // Priority: 1. Custom URL set by operator -> 2. Public Direct Tunnel -> 3. Shareable App URL (ais-pre)
   const tunnelUrl = getActiveTunnelUrl();
-  let customUrl = settings.customQrUrl?.trim();
+  const customUrl = normalizeShareableUrl(settings.customQrUrl || '');
   const recommendedUrl = customUrl || tunnelUrl || publicSharedUrl;
 
   res.json({
@@ -758,7 +819,7 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
     liveAppUrl: publicSharedUrl,
     devUrl,
     tunnelUrl,
-    customUrl: customUrl || '',
+    customUrl,
     customQrImage: settings.customQrImage || '',
     showQrDuringSongs: settings.showQrDuringSongs ?? true,
     recommendedUrl
@@ -768,7 +829,7 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
 apiRouter.post('/network-info/custom-url', (req: Request, res: Response) => {
   const { url, image, showQrDuringSongs } = req.body;
   const updates: Record<string, any> = {};
-  if (url !== undefined) updates.customQrUrl = String(url).trim();
+  if (url !== undefined) updates.customQrUrl = normalizeShareableUrl(String(url));
   if (image !== undefined) updates.customQrImage = String(image).trim();
   if (showQrDuringSongs !== undefined) updates.showQrDuringSongs = Boolean(showQrDuringSongs);
 

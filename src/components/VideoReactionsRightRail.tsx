@@ -42,15 +42,16 @@ export const VideoReactionsRightRail: React.FC<VideoReactionsRightRailProps> = (
 
   // 1. Process reactions passed via props
   useEffect(() => {
-    if (!reactions || reactions.length === 0) return;
-
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
       // Mark initial loaded reactions as seen so old history is not spammed on mount
-      reactions.forEach((r) => seenIdsRef.current.add(r.id));
+      if (reactions && reactions.length > 0) {
+        reactions.forEach((r) => seenIdsRef.current.add(r.id));
+      }
       return;
     }
 
+    if (!reactions || reactions.length === 0) return;
     const brandNew = reactions.filter((r) => !seenIdsRef.current.has(r.id));
     brandNew.forEach(pushFloatingReaction);
   }, [reactions]);

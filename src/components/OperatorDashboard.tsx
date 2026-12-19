@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Mic2,
   Music2,
@@ -237,6 +237,13 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
     subtext?: string;
   } | null>(null);
 
+  const seenVoteIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+    seenVoteIdsRef.current.clear();
+  }, [currentQueueItem?.id]);
+
   useEffect(() => {
     setCrowdVotes((prev) => ({
       totalVotes: prev.totalVotes,
@@ -267,16 +274,21 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
     const unsubCloud = cloudSync.subscribe((msg) => {
       if (msg.type === 'CROWD_VOTE_ADDED' && msg.data) {
         const d = msg.data;
+        const voteId = d.vote?.id;
+        const alreadySeen = !!(voteId && seenVoteIdsRef.current.has(voteId));
+        if (voteId) seenVoteIdsRef.current.add(voteId);
         setCrowdVotes((prev) => ({
-          totalVotes: Math.max(prev.totalVotes, d.totalVotes || (prev.totalVotes + 1)),
-          averageScore: Math.min(200, Math.max(prev.averageScore, d.averageScore || 0, prev.averageScore + (d.vote?.score || 0)))
+          totalVotes: Math.max(alreadySeen ? prev.totalVotes : prev.totalVotes + 1, d.totalVotes || 0),
+          averageScore: Math.min(200, Math.max(prev.averageScore, d.averageScore || 0, prev.averageScore + (alreadySeen ? 0 : (d.vote?.score || 0))))
         }));
-        setMobileActivityToast({
-          type: 'vote',
-          text: `⭐ +${d.vote?.score || 10} pts recebidos!`,
-          subtext: `${d.vote?.voterName || 'Convidado'} pontuou o cantor`
-        });
-        setTimeout(() => setMobileActivityToast(null), 4000);
+        if (!alreadySeen) {
+          setMobileActivityToast({
+            type: 'vote',
+            text: `⭐ +${d.vote?.score || 10} pts recebidos!`,
+            subtext: `${d.vote?.voterName || 'Convidado'} pontuou o cantor`
+          });
+          setTimeout(() => setMobileActivityToast(null), 4000);
+        }
       } else if (msg.type === 'SONG_QUEUED' && msg.data?.item) {
         const item = msg.data.item;
         setMobileActivityToast({
@@ -294,6 +306,7 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
         });
         setTimeout(() => setMobileActivityToast(null), 3500);
       } else if (msg.type === 'CROWD_VOTES_CLEARED' || msg.type === 'SONG_STARTED') {
+        seenVoteIdsRef.current.clear();
         setCrowdVotes({
           totalVotes: 0,
           averageScore: 0
@@ -306,12 +319,17 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
       try {
         ch = new BroadcastChannel('karaoke50_channel');
         ch.onmessage = (e) => {
-          if (e.data?.type === 'CROWD_VOTE_ADDED') {
+          if (e.data?.type === 'CROWD_VOTE_ADDED' && e.data?.data) {
+            const d = e.data.data;
+            const voteId = d.vote?.id;
+            const alreadySeen = !!(voteId && seenVoteIdsRef.current.has(voteId));
+            if (voteId) seenVoteIdsRef.current.add(voteId);
             setCrowdVotes((prev) => ({
-              totalVotes: Math.max(prev.totalVotes, e.data.data.totalVotes || 0),
-              averageScore: Math.min(200, Math.max(prev.averageScore, e.data.data.averageScore || 0))
+              totalVotes: Math.max(alreadySeen ? prev.totalVotes : prev.totalVotes + 1, d.totalVotes || 0),
+              averageScore: Math.min(200, Math.max(prev.averageScore, d.averageScore || 0, prev.averageScore + (alreadySeen ? 0 : (d.vote?.score || 0))))
             }));
           } else if (e.data?.type === 'CROWD_VOTES_CLEARED' || e.data?.type === 'SONG_STARTED') {
+            seenVoteIdsRef.current.clear();
             setCrowdVotes({
               totalVotes: 0,
               averageScore: 0
@@ -806,8 +824,9 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
                   ].map((r) => (
                     <button
                       key={r.type}
+                      type="button"
                       onClick={() => onSendReaction?.(r.type, 'Operador DJ')}
-                      className="px-2.5 py-1.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-700 text-lg flex items-center gap-1 transition-all active:scale-90 cursor-pointer shadow-sm"
+                      className="px-2.5 py-1.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 hover:border-neutral-700 text-lg flex items-center gap-1 transition-all active:scale-90 cursor-pointer shadow-sm touch-manipulation select-none"
                       title={`Enviar ${r.label} para a TV`}
                     >
                       <span>{r.emoji}</span>

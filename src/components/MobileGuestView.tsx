@@ -157,7 +157,10 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
           setLiveQueue(state.queue);
         }
         if (state.crowdVotes && typeof state.crowdVotes.averageScore === 'number') {
-          setCrowdLiveScore(state.crowdVotes);
+          setCrowdLiveScore((prev) => ({
+            totalVotes: Math.max(prev.totalVotes, state.crowdVotes.totalVotes || 0),
+            averageScore: Math.min(200, Math.max(prev.averageScore, state.crowdVotes.averageScore || 0))
+          }));
         }
         setLastSyncTime(Date.now());
 
@@ -221,7 +224,10 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
               setLiveQueue(state.queue);
             }
             if (state.crowdVotes && typeof state.crowdVotes.averageScore === 'number') {
-              setCrowdLiveScore(state.crowdVotes);
+              setCrowdLiveScore((prev) => ({
+                totalVotes: Math.max(prev.totalVotes, state.crowdVotes.totalVotes || 0),
+                averageScore: Math.min(200, Math.max(prev.averageScore, state.crowdVotes.averageScore || 0))
+              }));
             }
             setLastSyncTime(Date.now());
 
@@ -232,6 +238,8 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
                 setLiveQueue((prev) => prev.map((q) => q.id === data.songId ? { ...q, status: 'playing' } : q));
                 setCrowdLiveScore({ totalVotes: 0, averageScore: 0 });
                 setMobileIntermission({ active: false, countdown: 0 });
+              } else if (type === 'CROWD_VOTES_CLEARED') {
+                setCrowdLiveScore({ totalVotes: 0, averageScore: 0 });
               } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
                 setMobileIntermission({
                   active: true,
@@ -243,11 +251,15 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
                 setMobileIntermission({ active: false, countdown: 0 });
               }
             }
+            await new Promise((r) => setTimeout(r, 150));
+          } else {
+            // Prevent tight infinite fetch loop when offline/blocked/non-200 on mobile
+            await new Promise((r) => setTimeout(r, 1500));
           }
         } catch (err: any) {
           if (err.name === 'AbortError') break;
-          // Em caso de instabilidade na rede móvel, aguarda 400ms e retoma
-          await new Promise((r) => setTimeout(r, 400));
+          // Em caso de instabilidade na rede móvel, aguarda 1200ms e retoma
+          await new Promise((r) => setTimeout(r, 1200));
         }
       }
     };
@@ -355,9 +367,13 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     return () => unsub();
   }, []);
 
+  const reactionFeedbackTimerRef = useRef<any>(null);
+  const voteFeedbackTimerRef = useRef<any>(null);
+
   const handleSendReaction = async (type: string, emoji: string) => {
     setLastReactionSent(emoji);
-    setTimeout(() => setLastReactionSent(null), 1200);
+    clearTimeout(reactionFeedbackTimerRef.current);
+    reactionFeedbackTimerRef.current = setTimeout(() => setLastReactionSent(null), 1200);
 
     const sender = guestName.trim() || `Pessoa #${deviceId.slice(-4).toUpperCase()}`;
     const reactionPayload = {
@@ -368,29 +384,18 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
       timestamp: Date.now()
     };
 
-    // 1. Publish immediately to cloud relay so TV and Operator receive the emoji reaction
+    // 1. Publish immediately via cloud relay + BroadcastChannel + localStorage + server
     cloudSync.publish('REACTION_ADDED', { reaction: reactionPayload });
 
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      try {
-        const ch = new BroadcastChannel('karaoke50_channel');
-        ch.postMessage({ type: 'REACTION_ADDED', data: { reaction: reactionPayload } });
-      } catch {}
-    }
-
     try {
-      safeStorage.setItem('karaoke50_live_reaction', JSON.stringify({ reaction: reactionPayload }));
-      await api.sendReaction(type, sender);
+      await api.sendReaction(type, sender, reactionPayload.id);
     } catch (err) {
       console.warn('API reaction sync notice:', err);
-    } finally {
-      forceVerifySystemState(false);
     }
   };
 
   const handleSendCrowdVote = async (score: number) => {
     const voter = guestName.trim() || `Pessoa #${deviceId.slice(-4).toUpperCase()}`;
-    setLastVoteFeedback(`⭐ Enviando +${score} pts para ${activeSinger}...`);
 
     const newVote = {
       id: `vote-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
@@ -402,36 +407,30 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     };
 
     // Vai somando sem diminuir, máximo 200 pontos!
-    const nextTotal = (crowdLiveScore.totalVotes || 0) + 1;
-    const nextScore = Math.min(200, (crowdLiveScore.averageScore || 0) + score);
+    let computedTotal = 1;
+    let computedScore = Math.min(200, score);
+    setCrowdLiveScore((prev) => {
+      computedTotal = (prev.totalVotes || 0) + 1;
+      computedScore = Math.min(200, (prev.averageScore || 0) + score);
+      return { totalVotes: computedTotal, averageScore: computedScore };
+    });
 
-    setCrowdLiveScore({ totalVotes: nextTotal, averageScore: nextScore });
+    setLastVoteFeedback(`⭐ +${score} pts somados! Pontuação na TV: ${computedScore}/200 pts`);
+    clearTimeout(voteFeedbackTimerRef.current);
+    voteFeedbackTimerRef.current = setTimeout(() => setLastVoteFeedback(null), 4000);
 
-    // 1. Publish immediately to cloud relay so TV Screen and Operator update instantly!
-    cloudSync.publish('CROWD_VOTE_ADDED', { vote: newVote, totalVotes: nextTotal, averageScore: nextScore });
-
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      try {
-        const ch = new BroadcastChannel('karaoke50_channel');
-        ch.postMessage({ type: 'CROWD_VOTE_ADDED', data: { vote: newVote, totalVotes: nextTotal, averageScore: nextScore } });
-      } catch {}
-    }
+    // 1. Publish immediately to cloud relay + BroadcastChannel + localStorage + server
+    cloudSync.publish('CROWD_VOTE_ADDED', {
+      vote: newVote,
+      totalVotes: computedTotal,
+      averageScore: computedScore
+    });
 
     try {
-      safeStorage.setItem('karaoke50_live_crowd_vote', JSON.stringify({
-        vote: newVote,
-        totalVotes: nextTotal,
-        averageScore: nextScore
-      }));
-      await api.sendCrowdVote(activeSinger, voter, score, deviceId);
+      await api.sendCrowdVote(activeSinger, voter, score, deviceId, newVote.id);
     } catch (err) {
       console.warn('API vote sync notice:', err);
-    } finally {
-      forceVerifySystemState(false);
     }
-
-    setLastVoteFeedback(`⭐ +${score} pts somados! Pontuação na TV: ${nextScore}/200 pts`);
-    setTimeout(() => setLastVoteFeedback(null), 5000);
   };
 
   const handleConfirmAddToQueue = async () => {
@@ -622,8 +621,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
       {/* 4 Main Tabs Switcher (Top Pills) */}
       <div className="mx-3 mb-2 p-1 bg-neutral-900/90 rounded-2xl border border-neutral-800 grid grid-cols-4 gap-1 text-center shadow-sm">
         <button
+          type="button"
           onClick={() => setActiveTab('acervo')}
-          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer touch-manipulation select-none ${
             activeTab === 'acervo'
               ? 'bg-rose-600 text-white font-bold shadow-sm'
               : 'text-neutral-400 hover:text-white'
@@ -634,8 +634,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('fila')}
-          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all relative cursor-pointer ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all relative cursor-pointer touch-manipulation select-none ${
             activeTab === 'fila'
               ? 'bg-cyan-600 text-white font-bold shadow-sm'
               : 'text-neutral-400 hover:text-white'
@@ -651,8 +652,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('pontuacao')}
-          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer touch-manipulation select-none ${
             activeTab === 'pontuacao'
               ? 'bg-amber-500 text-neutral-950 font-black shadow-sm'
               : 'text-neutral-400 hover:text-white'
@@ -663,8 +665,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('reacoes')}
-          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+          className={`py-1.5 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer touch-manipulation select-none ${
             activeTab === 'reacoes'
               ? 'bg-rose-500 text-white font-bold shadow-sm'
               : 'text-neutral-400 hover:text-white'
@@ -758,8 +761,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
+                type="button"
                 onClick={() => setActiveTab('pontuacao')}
-                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-neutral-950 text-[10px] font-black flex items-center gap-1 transition-all active:scale-95 shadow-sm shadow-amber-500/20 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-neutral-950 text-[10px] font-black flex items-center gap-1 transition-all active:scale-95 shadow-sm shadow-amber-500/20 cursor-pointer touch-manipulation select-none"
               >
                 <Star className="w-3.5 h-3.5 fill-neutral-950" />
                 <span>Dar Pontos</span>
@@ -772,8 +776,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
             {reactions.map((r) => (
               <button
                 key={r.type}
+                type="button"
                 onClick={() => handleSendReaction(r.type, r.emoji)}
-                className="flex-1 py-1 bg-neutral-950 hover:bg-neutral-800 active:scale-90 border border-neutral-800 rounded-lg text-base flex items-center justify-center transition-transform cursor-pointer"
+                className="flex-1 py-1.5 bg-neutral-950 hover:bg-neutral-800 active:scale-90 border border-neutral-800 rounded-lg text-base flex items-center justify-center transition-transform cursor-pointer touch-manipulation select-none"
                 title={r.label}
               >
                 <span>{r.emoji}</span>
@@ -1091,8 +1096,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
                 ].map((item) => (
                   <button
                     key={item.label}
+                    type="button"
                     onClick={() => handleSendCrowdVote(item.pts)}
-                    className="py-2.5 rounded-xl bg-neutral-900 hover:bg-amber-500 hover:text-neutral-950 active:scale-95 border border-amber-500/40 font-black text-xs text-amber-300 transition-all flex flex-col items-center justify-center gap-0.5 shadow-sm cursor-pointer"
+                    className="py-2.5 rounded-xl bg-neutral-900 hover:bg-amber-500 hover:text-neutral-950 active:scale-95 border border-amber-500/40 font-black text-xs text-amber-300 transition-all flex flex-col items-center justify-center gap-0.5 shadow-sm cursor-pointer touch-manipulation select-none"
                   >
                     <span className="text-sm">⭐</span>
                     <span>{item.label}</span>
@@ -1102,8 +1108,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
 
               {/* Botão Especial Pontuação Máxima 200 Pts */}
               <button
+                type="button"
                 onClick={() => handleSendCrowdVote(200)}
-                className="w-full py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 hover:from-amber-400 hover:to-yellow-300 active:scale-95 text-neutral-950 font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 cursor-pointer text-center"
+                className="w-full py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 hover:from-amber-400 hover:to-yellow-300 active:scale-95 text-neutral-950 font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 cursor-pointer text-center touch-manipulation select-none"
               >
                 <Award className="w-4 h-4 shrink-0" />
                 <span className="truncate">+200 Pts (Pontuação Máxima / Show!)</span>
@@ -1130,8 +1137,9 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
             {reactions.map((r) => (
               <button
                 key={r.type}
+                type="button"
                 onClick={() => handleSendReaction(r.type, r.emoji)}
-                className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 active:scale-[0.98] transition-all flex items-center justify-between text-left group shadow-sm cursor-pointer"
+                className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 active:scale-[0.98] transition-all flex items-center justify-between text-left group shadow-sm cursor-pointer touch-manipulation select-none"
               >
                 <div className="flex items-center gap-3">
                   <span className="text-3xl group-hover:scale-125 transition-transform">

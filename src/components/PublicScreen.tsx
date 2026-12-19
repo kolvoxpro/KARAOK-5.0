@@ -26,6 +26,7 @@ import { audioEngine } from '../services/audioEngine';
 import { api } from '../services/api';
 import { cloudSync } from '../services/cloudSync';
 import { safeStorage } from '../utils/storage';
+import { normalizeShareableUrl, buildMobileUrl } from '../utils/url';
 
 interface PublicScreenProps {
   currentQueueItem: QueueItem | null;
@@ -123,9 +124,20 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   const [localQueueItems, setLocalQueueItems] = useState<QueueItem[]>(nextQueueItems);
   const [mobileSongAlert, setMobileSongAlert] = useState<{ singer: string; title: string } | null>(null);
   const [liveReactionsTotal, setLiveReactionsTotal] = useState<number>(reactions.length);
+  const seenReactionIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => { setLocalQueueItems(nextQueueItems); }, [nextQueueItems]);
-  useEffect(() => { setLiveReactionsTotal(reactions.length); }, [reactions.length]);
+  useEffect(() => {
+    if (reactions.length === 0) {
+      seenReactionIdsRef.current.clear();
+      setLiveReactionsTotal(0);
+    } else {
+      reactions.forEach((r) => {
+        if (r?.id) seenReactionIdsRef.current.add(r.id);
+      });
+      setLiveReactionsTotal((prev) => Math.max(prev, reactions.length));
+    }
+  }, [reactions]);
 
   const effectiveNextQueue = localQueueItems.length > 0 ? localQueueItems : nextQueueItems;
 
@@ -311,7 +323,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
 
   const getSharedCloudUrl = () => {
     if (typeof window !== 'undefined' && window.location.origin) {
-      return window.location.origin;
+      return normalizeShareableUrl(window.location.origin);
     }
     return '';
   };
@@ -357,7 +369,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       setCustomQrImage(storedImg);
     }
     if (stored && !stored.includes('192.168.') && !stored.includes('localhost')) {
-      setPublicBaseUrl(stored);
+      setPublicBaseUrl(normalizeShareableUrl(stored));
     }
 
     api.getNetworkInfo().then((info) => {
@@ -370,7 +382,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setShowQrDuringSongs(info.showQrDuringSongs);
       }
       const rawUrl = info?.customUrl || stored || info?.recommendedUrl || publicSharedCloudUrl;
-      setPublicBaseUrl(rawUrl);
+      setPublicBaseUrl(normalizeShareableUrl(rawUrl));
     });
 
     let ch: BroadcastChannel | null = null;
@@ -379,13 +391,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       ch = new BroadcastChannel('karaoke50_channel');
       ch.onmessage = (e) => {
         if (e.data?.type === 'QR_URL_UPDATED' && e.data?.data?.url) {
-          setPublicBaseUrl(e.data.data.url);
+          setPublicBaseUrl(normalizeShareableUrl(e.data.data.url));
         } else if (e.data?.type === 'QR_CONFIG_UPDATED') {
-          if (e.data.data.url) setPublicBaseUrl(e.data.data.url);
+          if (e.data.data.url) setPublicBaseUrl(normalizeShareableUrl(e.data.data.url));
           if (e.data.data.image !== undefined) setCustomQrImage(e.data.data.image);
           if (e.data.data.showQrDuringSongs !== undefined) setShowQrDuringSongs(e.data.data.showQrDuringSongs);
         } else if (e.data?.type === 'SETTINGS_UPDATED') {
-          if (e.data.data?.customQrUrl) setPublicBaseUrl(e.data.data.customQrUrl);
+          if (e.data.data?.customQrUrl) setPublicBaseUrl(normalizeShareableUrl(e.data.data.customQrUrl));
           if (e.data.data?.customQrImage !== undefined) setCustomQrImage(e.data.data.customQrImage);
           if (e.data.data?.showQrDuringSongs !== undefined) setShowQrDuringSongs(e.data.data.showQrDuringSongs);
         } else if (e.data?.type === 'PING_PUBLIC_SCREEN') {
@@ -462,16 +474,27 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   const [showSuperSinger, setShowSuperSinger] = useState<boolean>(false);
   const celebratedRef = useRef<boolean>(false);
   const seenVoteIdsRef = useRef<Set<string>>(new Set());
+  const latestCrowdScoreRef = useRef<number>(0);
 
   // Trigger vote received feedback and check for Super Cantor >= 100
   const handleVoteReceived = (vote: any, totalVotes: number, averageScore: number) => {
+    const voteId = vote?.id;
+    const alreadySeen = !!(voteId && seenVoteIdsRef.current.has(voteId));
+    if (voteId) {
+      seenVoteIdsRef.current.add(voteId);
+    }
+
+    const baseScore = latestCrowdScoreRef.current;
+    const increment = alreadySeen ? 0 : (vote?.score || 0);
+    const nextScore = Math.min(200, Math.max(baseScore, averageScore || 0, baseScore + increment));
+    latestCrowdScoreRef.current = nextScore;
+
     setCrowdVotes((prev) => ({
-      totalVotes: Math.max(prev.totalVotes, totalVotes || 0),
-      averageScore: Math.min(200, Math.max(prev.averageScore, averageScore || 0))
+      totalVotes: Math.max(alreadySeen ? prev.totalVotes : prev.totalVotes + 1, totalVotes || 0),
+      averageScore: Math.max(prev.averageScore, nextScore)
     }));
 
-    if (vote) {
-      if (vote.id) seenVoteIdsRef.current.add(vote.id);
+    if (vote && !alreadySeen) {
       setRecentVotePopup({
         voterName: vote.voterName || 'Convidado na Mesa',
         singerName: vote.singerName || (currentQueueItem?.singerName || 'Cantor no Palco'),
@@ -481,7 +504,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     }
 
     // Celebration: when score reaches 100 or more!
-    if (averageScore >= 100 && !celebratedRef.current) {
+    if (nextScore >= 100 && !celebratedRef.current) {
       celebratedRef.current = true;
       setShowSuperSinger(true);
 
@@ -511,6 +534,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     setRecentVotePopup(null);
     setCrowdVotes({ totalVotes: 0, averageScore: 0 });
     seenVoteIdsRef.current.clear();
+    latestCrowdScoreRef.current = 0;
   }, [currentQueueItem?.id]);
 
   // Start / Connect Bluetooth mixer microphone and crowd votes
@@ -537,6 +561,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           setShowSuperSinger(false);
           setRecentVotePopup(null);
           setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+          seenVoteIdsRef.current.clear();
+          latestCrowdScoreRef.current = 0;
           setLocalIntermission(false);
           setLocalIsPlaying(true);
           setLocalPlaybackTime(0);
@@ -624,7 +650,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             audioEngine.setPitchShift(data.pitchShift);
           }
         } else if (type === 'REACTION_ADDED') {
-          setLiveReactionsTotal((prev) => prev + 1);
+          const rxId = data?.reaction?.id;
+          if (!rxId || !seenReactionIdsRef.current.has(rxId)) {
+            if (rxId) seenReactionIdsRef.current.add(rxId);
+            setLiveReactionsTotal((prev) => prev + 1);
+          }
+        } else if (type === 'REACTIONS_RESET') {
+          seenReactionIdsRef.current.clear();
+          setLiveReactionsTotal(0);
         } else if (type === 'SONG_QUEUED' && data?.item) {
           const item = data.item;
           setLocalQueueItems((prev) => {
@@ -721,13 +754,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           const votesList = res.votes || [];
           const unseen = votesList.filter((v: any) => v && v.id && !seenVoteIdsRef.current.has(v.id));
           if (unseen.length > 0) {
-            unseen.forEach((v: any) => seenVoteIdsRef.current.add(v.id));
-            const latest = unseen[unseen.length - 1];
-            handleVoteReceived(latest, res.totalVotes, res.averageScore);
+            unseen.forEach((v: any) => {
+              handleVoteReceived(v, res.totalVotes, res.averageScore);
+            });
           } else {
             setCrowdVotes((prev) => {
               const nextTotal = Math.max(prev.totalVotes, res.totalVotes || 0);
               const nextScore = Math.min(200, Math.max(prev.averageScore, res.averageScore || 0));
+              latestCrowdScoreRef.current = Math.max(latestCrowdScoreRef.current, nextScore);
               if (nextTotal !== prev.totalVotes || nextScore !== prev.averageScore) {
                 if (nextScore >= 100 && !celebratedRef.current) {
                   celebratedRef.current = true;
@@ -759,6 +793,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setShowSuperSinger(false);
         setRecentVotePopup(null);
         setCrowdVotes({ totalVotes: 0, averageScore: 0 });
+        seenVoteIdsRef.current.clear();
+        latestCrowdScoreRef.current = 0;
         setLocalIntermission(false);
         setLocalIsPlaying(true);
         setLocalPlaybackTime(0);
@@ -846,7 +882,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           audioEngine.setPitchShift(data.pitchShift);
         }
       } else if (type === 'REACTION_ADDED') {
-        setLiveReactionsTotal((prev) => prev + 1);
+        const rxId = data?.reaction?.id;
+        if (!rxId || !seenReactionIdsRef.current.has(rxId)) {
+          if (rxId) seenReactionIdsRef.current.add(rxId);
+          setLiveReactionsTotal((prev) => prev + 1);
+        }
+      } else if (type === 'REACTIONS_RESET') {
+        seenReactionIdsRef.current.clear();
+        setLiveReactionsTotal(0);
       } else if (type === 'SONG_QUEUED' && data?.item) {
         const item = data.item;
         setLocalQueueItems((prev) => {
@@ -901,13 +944,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   }, [currentQueueItem?.singerName]);
 
   const sessionCode = event?.sessionCode || 'KARAOKE50';
-  const mobileUrl = `${publicBaseUrl}${publicBaseUrl.includes('?') ? '&' : '?'}mode=mobile&session=${sessionCode}`;
+  const mobileUrl = buildMobileUrl(publicBaseUrl, sessionCode);
   const effectiveQrImage = (customQrImage && !customQrImage.includes('qrcode_facil.png')) ? customQrImage : (qrDataUrl || '/qrcode_facil.png');
 
   useEffect(() => {
     QRCode.toDataURL(mobileUrl, {
-      width: 260,
-      margin: 1,
+      width: 440,
+      margin: 2,
+      errorCorrectionLevel: 'M',
       color: {
         dark: '#020617',
         light: '#ffffff'
@@ -1372,7 +1416,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {/* TELA DO VÍDEO EXPANDIDA (MUITO MAIOR - CINEMA 16:9 MAXIMIZADO) */}
+            {/* TELA DO VÍDEO EXPANDIDA (CINEMA 16:9 TELA CHEIA) */}
             {activeItem.youtubeId ? (
               <div className="flex-1 w-full my-auto relative rounded-2xl overflow-hidden bg-black border border-neutral-800/90 shadow-2xl flex items-center justify-center min-h-[73vh] max-h-[83vh] aspect-video">
                 <iframe
@@ -1426,23 +1470,22 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {/* Persistent floating QR code badge on the TV so late-arriving guests can scan immediately */}
+            {/* QR Code maior no canto inferior direito sem reduzir o karaokê em tela cheia */}
             {showQrDuringSongs && effectiveQrImage && (
-              <div className="fixed bottom-16 right-5 z-40 bg-neutral-950/95 backdrop-blur-md p-2 rounded-2xl border border-cyan-500/60 shadow-2xl flex items-center gap-2.5 animate-fade-in pointer-events-auto">
-                <div className="bg-white p-1 rounded-xl shrink-0 shadow-sm">
+              <div className="fixed bottom-16 right-4 z-40 bg-neutral-950/90 backdrop-blur-md p-2 rounded-2xl border border-cyan-500/60 shadow-2xl flex flex-col items-center gap-1.5 animate-fade-in pointer-events-auto">
+                <div className="bg-white p-1.5 rounded-xl shrink-0 shadow-sm">
                   <img
                     src={effectiveQrImage}
                     alt="QR Code para pedir música"
-                    className="w-14 h-14 sm:w-16 sm:h-16 object-contain rounded-lg"
+                    className="w-28 h-28 sm:w-32 sm:h-32 xl:w-36 xl:h-36 object-contain rounded-lg"
                   />
                 </div>
-                <div className="text-left pr-2">
-                  <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1">
+                <div className="text-center leading-tight px-1">
+                  <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center justify-center gap-1">
                     <Smartphone className="w-3 h-3 text-cyan-400 animate-pulse" />
                     <span>Peça sua música</span>
                   </div>
-                  <div className="text-xs font-black text-white leading-tight">Aponte o celular</div>
-                  <div className="text-[10px] text-neutral-400 font-mono mt-0.5">Sem baixar app</div>
+                  <div className="text-[10px] text-neutral-300 font-semibold">Aponte o celular</div>
                 </div>
               </div>
             )}
