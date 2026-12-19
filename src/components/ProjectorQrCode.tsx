@@ -8,6 +8,7 @@ interface ProjectorQrCodeProps {
   className?: string;
   marginModules?: number;
   sizePx?: number;
+  sizeCss?: string;
 }
 
 /**
@@ -16,21 +17,23 @@ interface ProjectorQrCodeProps {
  *   full-screen even if utility CSS is unsupported by an older WebView).
  * - Uses errorCorrectionLevel 'L' for larger, fatter modules that survive lens blur
  *   and wall texture.
- * - Uses ISO 4-module pure white quiet zone and pure #000000 on #FFFFFF contrast.
- * - Uses width=720 (exact integer multiple of typical 45-module URLs) for sharp edges.
+ * - Supports fluid sizeCss (e.g. clamp(...)) so it fits high-DPI projector viewports
+ *   without ever looking giant or getting clipped.
  */
 export const ProjectorQrCode: React.FC<ProjectorQrCodeProps> = ({
   value,
   customImage,
   alt,
-  className = 'w-40 h-40',
+  className = '',
   marginModules = 3,
-  sizePx = 112
+  sizePx = 112,
+  sizeCss
 }) => {
   const [dataUrl, setDataUrl] = useState<string>('');
   const [failed, setFailed] = useState<boolean>(false);
 
   const hasValidCustomImage = Boolean(customImage && !customImage.includes('qrcode_facil.png'));
+  const dimension = sizeCss || `${sizePx}px`;
 
   useEffect(() => {
     if (hasValidCustomImage || !value) {
@@ -68,8 +71,8 @@ export const ProjectorQrCode: React.FC<ProjectorQrCodeProps> = ({
   }, [value, marginModules, hasValidCustomImage]);
 
   const boxStyle: React.CSSProperties = {
-    width: `${sizePx}px`,
-    height: `${sizePx}px`,
+    width: dimension,
+    height: dimension,
     maxWidth: '100%',
     maxHeight: '100%',
     aspectRatio: '1 / 1',
@@ -97,9 +100,7 @@ export const ProjectorQrCode: React.FC<ProjectorQrCodeProps> = ({
       <div
         className={`${className} bg-white text-neutral-900 flex items-center justify-center text-xs font-bold p-2 text-center`}
         style={{
-          width: `${sizePx}px`,
-          height: `${sizePx}px`,
-          backgroundColor: '#ffffff',
+          ...boxStyle,
           color: '#171717',
           display: 'flex',
           alignItems: 'center',
@@ -115,12 +116,7 @@ export const ProjectorQrCode: React.FC<ProjectorQrCodeProps> = ({
     return (
       <div
         className={`${className} bg-white block`}
-        style={{
-          width: `${sizePx}px`,
-          height: `${sizePx}px`,
-          backgroundColor: '#ffffff',
-          display: 'block'
-        }}
+        style={boxStyle}
         aria-label={alt}
       />
     );
