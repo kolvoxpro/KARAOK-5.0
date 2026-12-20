@@ -24,7 +24,13 @@ import {
 import { KaraokeEvent } from '../types';
 import { api } from '../services/api';
 import { safeStorage } from '../utils/storage';
-import { normalizeShareableUrl, buildMobileUrl } from '../utils/url';
+import {
+  DEFAULT_PUBLIC_BASE_URL,
+  QR_DARK_COLOR,
+  QR_LIGHT_COLOR,
+  normalizeShareableUrl,
+  buildMobileUrl
+} from '../utils/url';
 
 interface QrCodeModalProps {
   isOpen: boolean;
@@ -51,15 +57,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Dynamic public shared URL using current active origin (auto-converts private ais-dev to shareable ais-pre)
-  const getSharedCloudUrl = () => {
-    if (typeof window !== 'undefined' && window.location.origin) {
-      return normalizeShareableUrl(window.location.origin);
-    }
-    return '';
-  };
-
-  const defaultPublicUrl = getSharedCloudUrl();
+  const defaultPublicUrl = DEFAULT_PUBLIC_BASE_URL;
 
   // Load existing network config and custom image
   useEffect(() => {
@@ -109,12 +107,12 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
   useEffect(() => {
     if (isOpen && mobileUrl) {
       QRCode.toDataURL(mobileUrl, {
-        width: 380,
-        margin: 2,
-        errorCorrectionLevel: 'M',
+        width: 540,
+        margin: 4,
+        errorCorrectionLevel: 'L',
         color: {
-          dark: '#020617',
-          light: '#ffffff'
+          dark: QR_DARK_COLOR,
+          light: QR_LIGHT_COLOR
         }
       })
         .then((url) => setQrDataUrl(url))
@@ -343,7 +341,10 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({
         )}
 
         {/* QR Code Graphic Frame */}
-        <div className="p-4 bg-white rounded-3xl inline-block shadow-2xl shadow-rose-950/40 mx-auto transition-transform hover:scale-[1.02] max-w-[280px]">
+        <div
+          className="p-3 rounded-2xl inline-block border border-neutral-700 mx-auto max-w-[280px]"
+          style={{ backgroundColor: QR_LIGHT_COLOR }}
+        >
           {currentDisplayImage ? (
             <img
               src={currentDisplayImage}

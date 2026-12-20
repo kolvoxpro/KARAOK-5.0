@@ -27,6 +27,7 @@ async function startServer() {
     }
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Permissions-Policy', 'bluetooth=(self), microphone=(self), camera=(self)');
     if (req.method === 'OPTIONS') {
       return res.sendStatus(200);
     }
@@ -47,15 +48,19 @@ async function startServer() {
       const isLocalHost = !currentHostUrl || /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.)/i.test(currentHostUrl);
       const { db } = await import('./src/server/db.ts');
       const { getActiveTunnelUrl, normalizeShareableUrl, buildMobileUrl } = await import('./src/server/routes.ts');
+      const { DEFAULT_PUBLIC_BASE_URL, QR_DARK_COLOR, QR_LIGHT_COLOR } = await import('./src/utils/url.ts');
       const settings = db.getSettings();
       const customUrl = normalizeShareableUrl(settings?.customQrUrl || '');
-      const tunnelUrl = getActiveTunnelUrl();
-      const fallbackUrl = normalizeShareableUrl(!isLocalHost ? currentHostUrl : (process.env.APP_URL || currentHostUrl));
-      const baseUrl = customUrl || tunnelUrl || fallbackUrl;
+      const baseUrl = customUrl || DEFAULT_PUBLIC_BASE_URL || getActiveTunnelUrl() || normalizeShareableUrl(currentHostUrl);
       const targetUrl = buildMobileUrl(baseUrl, 'KARAOKE50');
       const QRCodeModule = await import('qrcode');
       const qr = QRCodeModule.default || QRCodeModule;
-      const qrBuf = await qr.toBuffer(targetUrl, { width: 450, margin: 2 });
+      const qrBuf = await qr.toBuffer(targetUrl, {
+        width: 540,
+        margin: 4,
+        errorCorrectionLevel: 'L',
+        color: { dark: QR_DARK_COLOR, light: QR_LIGHT_COLOR }
+      });
       res.type('image/png').send(qrBuf);
     } catch {
       res.type('image/png').sendFile(path.resolve(publicDir, 'qrcode_facil.png'));

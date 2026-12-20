@@ -1,12 +1,40 @@
 /**
  * Audio Engine for KARAOKÊ 5.0
  * Web Audio API implementation with real-time vocal pitch detection (autocorrelation),
- * Bluetooth soundboard / mixer microphone capture, dynamic volume VU meter,
- * and intelligent scoring based on live vocals and pitch stability.
+ * Bluetooth soundboard / mixer discovery & microphone capture, dynamic volume VU meter,
+ * and live scoring that starts at 0 and climbs as the singer hits musical tones.
  */
 import { VocalMetrics } from '../types';
 
 const NOTE_STRINGS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SELECTED_DEVICE_STORAGE_KEY = 'karaoke50_selected_mic_id';
+const BLUETOOTH_DEVICE_STORAGE_KEY = 'karaoke50_bluetooth_device_name';
+
+export interface BluetoothScanResult {
+  ok: boolean;
+  status: 'connected' | 'cancelled' | 'unsupported' | 'blocked' | 'error';
+  deviceName?: string;
+  message: string;
+}
+
+const ZERO_METRICS: VocalMetrics = {
+  volume: 0,
+  isSinging: false,
+  pitchHz: 0,
+  note: '--',
+  cents: 0,
+  clarity: 0,
+  vocalScore: 0,
+  energyScore: 0,
+  totalSingingSeconds: 0
+};
+
+export function isBluetoothLikeDevice(label: string): boolean {
+  if (!label) return false;
+  return /bluetooth|\bbt\b|headset|hands-?free|airpods|jbl|bose|sony|mesa|mixer|soundboard|ktv|usb audio|audio interface|line in/i.test(
+    label
+  );
+}
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -16,33 +44,39 @@ class AudioEngine {
   private gainNode: GainNode | null = null;
   private isMicActive = false;
   private selectedDeviceId: string | null = null;
+  private pairedBluetoothName: string | null = null;
+  private lastError: string | null = null;
 
   private currentPitchShift = 0; // -3 to +3 semitones
   private currentVolume = 0.85;
 
-  // Real-time vocal metrics state
-  private onMetricsCallback: ((metrics: VocalMetrics) => void) | null = null;
+  // Multi-subscriber metrics listeners so Modal & Dashboard both stay updated live
+  private listeners = new Set<(metrics: VocalMetrics) => void>();
   private rafId: number | null = null;
+  private lastNotifyTime = 0;
 
+  // Real-time scoring state (ALWAYS starts at 0)
   private singingFrames = 0;
   private inTuneFrames = 0;
   private totalAnalyzedFrames = 0;
-  private accumulatedVocalScore = 84;
-  private accumulatedEnergyScore = 86;
+  private accumulatedVocalScore = 0;
+  private accumulatedEnergyScore = 0;
+  private distinctNotesHit = new Set<string>();
   private lastAnalysisTime = Date.now();
   private singingSeconds = 0;
 
-  private lastMetrics: VocalMetrics = {
-    volume: 0,
-    isSinging: false,
-    pitchHz: 0,
-    note: '--',
-    cents: 0,
-    clarity: 0,
-    vocalScore: 85,
-    energyScore: 85,
-    totalSingingSeconds: 0
-  };
+  private lastMetrics: VocalMetrics = { ...ZERO_METRICS };
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        this.selectedDeviceId = window.localStorage.getItem(SELECTED_DEVICE_STORAGE_KEY);
+        this.pairedBluetoothName = window.localStorage.getItem(BLUETOOTH_DEVICE_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors in restricted WebViews
+      }
+    }
+  }
 
   private initContext(): AudioContext {
     if (!this.ctx) {
@@ -51,9 +85,6 @@ class AudioEngine {
       this.gainNode = this.ctx.createGain();
       this.gainNode.gain.value = this.currentVolume;
       this.gainNode.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
     }
     return this.ctx;
   }
@@ -81,18 +112,71 @@ class AudioEngine {
     return this.selectedDeviceId;
   }
 
+  public setSelectedDeviceId(deviceId: string | null) {
+    this.selectedDeviceId = deviceId || null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (deviceId) {
+          window.localStorage.setItem(SELECTED_DEVICE_STORAGE_KEY, deviceId);
+        } else {
+          window.localStorage.removeItem(SELECTED_DEVICE_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }
+
+  public getPairedBluetoothName(): string | null {
+    return this.pairedBluetoothName;
+  }
+
+  public getLastError(): string | null {
+    return this.lastError;
+  }
+
   public getVocalMetrics(): VocalMetrics {
     return { ...this.lastMetrics };
+  }
+
+  public getDistinctNotesCount(): number {
+    return this.distinctNotesHit.size;
+  }
+
+  public subscribeMetrics(callback: (metrics: VocalMetrics) => void): () => void {
+    this.listeners.add(callback);
+    // Send current state immediately
+    callback({ ...this.lastMetrics });
+    return () => {
+      this.listeners.delete(callback);
+    };
+  }
+
+  private notifyListeners(force = false) {
+    const now = Date.now();
+    if (!force && now - this.lastNotifyTime < 75) return;
+    this.lastNotifyTime = now;
+    const snapshot = { ...this.lastMetrics };
+    this.listeners.forEach((cb) => {
+      try {
+        cb(snapshot);
+      } catch {
+        // Ignore subscriber errors
+      }
+    });
   }
 
   public resetVocalPerformance() {
     this.singingFrames = 0;
     this.inTuneFrames = 0;
     this.totalAnalyzedFrames = 0;
-    this.accumulatedVocalScore = 85;
-    this.accumulatedEnergyScore = 86;
+    this.accumulatedVocalScore = 0;
+    this.accumulatedEnergyScore = 0;
+    this.distinctNotesHit.clear();
     this.singingSeconds = 0;
     this.lastAnalysisTime = Date.now();
+    this.lastMetrics = { ...ZERO_METRICS };
+    this.notifyListeners(true);
   }
 
   /**
@@ -110,60 +194,281 @@ class AudioEngine {
   }
 
   /**
+   * Request audio permission so browsers expose the real names of paired Bluetooth / USB mixers,
+   * then return the updated list of audio input devices.
+   */
+  public async requestPermissionAndGetDevices(): Promise<{
+    devices: MediaDeviceInfo[];
+    permissionGranted: boolean;
+    errorMessage?: string;
+  }> {
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      return {
+        devices: [],
+        permissionGranted: false,
+        errorMessage: 'Este navegador/aparelho não suporta seleção de entrada de áudio.'
+      };
+    }
+
+    let devices = await this.getAudioInputDevices();
+    const hasLabels = devices.some((d) => d.label && d.label.trim().length > 0);
+
+    if (!hasLabels && navigator.mediaDevices.getUserMedia) {
+      try {
+        const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        // Release temp stream right away if capture isn't already running
+        tempStream.getTracks().forEach((t) => t.stop());
+        devices = await this.getAudioInputDevices();
+        return { devices, permissionGranted: true };
+      } catch (err: any) {
+        const msg = this.formatMediaError(err);
+        this.lastError = msg;
+        return { devices, permissionGranted: false, errorMessage: msg };
+      }
+    }
+
+    return { devices, permissionGranted: hasLabels || this.isMicActive };
+  }
+
+  /**
+   * Scan nearby Bluetooth devices using the Web Bluetooth API to pair/identify a soundboard/mixer.
+   * Note: Classic Bluetooth audio routing (A2DP/HFP) still flows through the OS audio input once paired.
+   */
+  public async scanBluetoothDevice(): Promise<BluetoothScanResult> {
+    if (typeof navigator === 'undefined') {
+      return {
+        ok: false,
+        status: 'unsupported',
+        message: 'Bluetooth indisponível neste ambiente.'
+      };
+    }
+
+    const nav = navigator as any;
+    if (!nav.bluetooth || typeof nav.bluetooth.requestDevice !== 'function') {
+      return {
+        ok: false,
+        status: 'unsupported',
+        message:
+          'Este navegador ou projetor não permite buscar Bluetooth direto pela página. Pareie a mesa de som nas configurações Bluetooth do aparelho e clique em "Atualizar Lista".'
+      };
+    }
+
+    try {
+      const device = await nav.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: ['generic_access', 'device_information', 'battery_service']
+      });
+
+      if (device?.gatt && typeof device.gatt.connect === 'function') {
+        try {
+          await device.gatt.connect();
+        } catch {
+          // Many classic audio receivers/mixers don't expose a persistent GATT connection;
+          // selecting the device still confirms discovery and guides OS audio routing.
+        }
+      }
+
+      const name = device?.name || 'Dispositivo Bluetooth';
+      this.pairedBluetoothName = name;
+      try {
+        window.localStorage.setItem(BLUETOOTH_DEVICE_STORAGE_KEY, name);
+      } catch {
+        // Ignore storage errors
+      }
+
+      return {
+        ok: true,
+        status: 'connected',
+        deviceName: name,
+        message: `Bluetooth "${name}" conectado! Toque na entrada de áudio correspondente abaixo para iniciar a pontuação.`
+      };
+    } catch (err: any) {
+      const name = err?.name || '';
+      const msg = String(err?.message || '');
+
+      if (name === 'NotFoundError' || /cancel/i.test(msg)) {
+        if (/no bluetooth adapter|adapter not available/i.test(msg)) {
+          return {
+            ok: false,
+            status: 'error',
+            message:
+              'Bluetooth desligado ou não disponível neste aparelho. Ligue o Bluetooth e tente novamente, ou conecte a mesa de som via cabo/USB.'
+          };
+        }
+
+        let adapterAvailable = true;
+        if (typeof nav.bluetooth.getAvailability === 'function') {
+          try {
+            adapterAvailable = await nav.bluetooth.getAvailability();
+          } catch {
+            adapterAvailable = true;
+          }
+        }
+
+        if (!adapterAvailable) {
+          return {
+            ok: false,
+            status: 'error',
+            message:
+              'O Bluetooth deste aparelho parece estar desligado. Ative o Bluetooth no celular/PC/projetor e clique em "Pesquisar Bluetooth" novamente.'
+          };
+        }
+
+        return {
+          ok: false,
+          status: 'cancelled',
+          message:
+            'Nenhum dispositivo Bluetooth selecionado. Se a sua mesa de som não apareceu na janelinha (mesas e caixas de som antigas usam Bluetooth de áudio clássico), ligue o modo de pareamento, pareie-a uma vez no Bluetooth do aparelho e toque na entrada dela logo abaixo.'
+        };
+      }
+
+      if (
+        name === 'SecurityError' ||
+        name === 'NotAllowedError' ||
+        /permissions policy|disallowed|bluetooth.*disabled/i.test(msg)
+      ) {
+        return {
+          ok: false,
+          status: 'blocked',
+          message:
+            'Este navegador/janela bloqueia por segurança a busca Bluetooth de aparelhos ainda não pareados. Listamos abaixo todas as entradas de áudio Bluetooth, USB e microfone já disponíveis para conectar direto.'
+        };
+      }
+
+      return {
+        ok: false,
+        status: 'error',
+        message:
+          'Não foi possível buscar Bluetooth agora. Verifique se o Bluetooth está ligado e tente novamente ou pareie nas configurações do aparelho.'
+      };
+    }
+  }
+
+  private formatMediaError(err: any): string {
+    const name = err?.name || '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return 'Permissão do microfone negada. Libere o acesso ao microfone nas configurações do navegador.';
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return 'Nenhum microfone ou mesa de som detectado. Conecte o aparelho via Bluetooth, USB ou cabo P2.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return 'O microfone ou mesa de som está em uso por outro aplicativo. Feche outros apps de áudio e tente novamente.';
+    }
+    if (name === 'OverconstrainedError') {
+      return 'O dispositivo selecionado não respondeu. Atualize a lista e selecione outro microfone.';
+    }
+    return 'Não foi possível ativar o microfone da mesa de som. Verifique a conexão e tente novamente.';
+  }
+
+  /**
    * Start microphone capture connected to the soundboard / Bluetooth mixer / line in
    */
   public async startMicrophone(
     deviceId?: string,
     onMetrics?: (metrics: VocalMetrics) => void
   ): Promise<boolean> {
+    if (onMetrics) {
+      this.listeners.add(onMetrics);
+    }
+
     try {
-      this.stopMicrophone();
-      this.initContext();
-      this.onMetricsCallback = onMetrics || null;
-      this.selectedDeviceId = deviceId || null;
+      this.lastError = null;
+      this.stopMicrophone(false);
+      const ctx = this.initContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+
+      const targetDeviceId = deviceId ?? this.selectedDeviceId ?? undefined;
+      if (deviceId !== undefined) {
+        this.setSelectedDeviceId(deviceId || null);
+      }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        console.warn('getUserMedia não suportado neste navegador.');
+        this.lastError = 'Captura de microfone não suportada neste navegador/projetor.';
         return false;
       }
 
-      const audioConstraints: MediaTrackConstraints = {
-        echoCancellation: false, // Set false for soundboard/pro mics to keep natural harmonics
+      // Progressive fallback for Bluetooth HFP/SCO headsets, USB mixers, and older WebViews
+      const constraintAttempts: MediaTrackConstraints[] = [];
+      if (targetDeviceId) {
+        constraintAttempts.push({
+          deviceId: { exact: targetDeviceId },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        });
+        constraintAttempts.push({
+          deviceId: { ideal: targetDeviceId }
+        });
+      }
+      constraintAttempts.push({
+        echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false
-      };
-
-      if (deviceId) {
-        audioConstraints.deviceId = { exact: deviceId };
-      }
-
-      this.micStream = await navigator.mediaDevices.getUserMedia({
-        audio: audioConstraints,
-        video: false
       });
 
-      if (!this.ctx) return false;
+      let stream: MediaStream | null = null;
+      let lastErr: any = null;
 
-      this.micSource = this.ctx.createMediaStreamSource(this.micStream);
-      this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 2048; // Higher FFT size for high pitch accuracy
-      this.analyser.smoothingTimeConstant = 0.75;
+      for (const audioConstraints of constraintAttempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: audioConstraints,
+            video: false
+          });
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!stream) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!stream) {
+        this.lastError = this.formatMediaError(lastErr);
+        console.warn('Falha ao conectar microfone da mesa de som:', lastErr);
+        this.isMicActive = false;
+        return false;
+      }
+
+      this.micStream = stream;
+
+      // Keep track of the real device ID actually opened
+      const activeTrack = stream.getAudioTracks()[0];
+      const trackSettings = activeTrack?.getSettings?.();
+      if (trackSettings?.deviceId) {
+        this.setSelectedDeviceId(trackSettings.deviceId);
+      }
+
+      this.micSource = ctx.createMediaStreamSource(this.micStream);
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 2048; // Higher FFT size for pitch accuracy
+      this.analyser.smoothingTimeConstant = 0.72;
 
       this.micSource.connect(this.analyser);
       // DO NOT connect to ctx.destination to avoid acoustic feedback through speakers!
 
       this.isMicActive = true;
-      this.resetVocalPerformance();
+      this.resetVocalPerformance(); // Always starts scoring at 0
       this.runVocalAnalyserLoop();
       return true;
     } catch (err) {
+      this.lastError = this.formatMediaError(err);
       console.warn('Falha ao conectar microfone da mesa de som:', err);
       this.isMicActive = false;
       return false;
     }
   }
 
-  public stopMicrophone() {
+  public stopMicrophone(resetMetrics = true) {
     this.isMicActive = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
@@ -178,10 +483,13 @@ class AudioEngine {
       this.micSource = null;
     }
     this.analyser = null;
+    if (resetMetrics) {
+      this.resetVocalPerformance();
+    }
   }
 
   /**
-   * Real-time audio pitch autocorrelation and vocal dynamics analysis
+   * Real-time audio pitch autocorrelation and progressive scoring starting from 0
    */
   private runVocalAnalyserLoop = () => {
     if (!this.isMicActive || !this.analyser || !this.ctx) return;
@@ -195,11 +503,16 @@ class AudioEngine {
       sumSquares += buffer[i] * buffer[i];
     }
     const rms = Math.sqrt(sumSquares / buffer.length);
-    // Normalize to 0 - 100 with dynamic curve
-    const volume = Math.min(100, Math.round(rms * 280));
+    // Normalize to 0 - 100 (calibrated for Bluetooth mixers & dynamic mics)
+    const volume = Math.min(100, Math.round(rms * 320));
 
-    // Noise gate threshold: values above 8 mean vocal input detected from mixer
-    const isSinging = volume > 8;
+    // Noise gate threshold: ignore room hum / silence
+    const isSinging = volume > 6;
+
+    const now = Date.now();
+    const rawDelta = (now - this.lastAnalysisTime) / 1000;
+    const dt = rawDelta > 0 && rawDelta < 0.25 ? rawDelta : 0;
+    this.lastAnalysisTime = now;
 
     let pitchHz = 0;
     let note = '--';
@@ -207,6 +520,10 @@ class AudioEngine {
     let clarity = 0;
 
     if (isSinging) {
+      if (dt > 0) {
+        this.singingSeconds += dt;
+      }
+
       // 2. Autocorrelation Pitch Detection algorithm
       const autoCorr = this.autoCorrelate(buffer, this.ctx.sampleRate);
       if (autoCorr.pitch > 65 && autoCorr.pitch < 1200) {
@@ -219,43 +536,39 @@ class AudioEngine {
         cents = noteData.cents;
 
         this.singingFrames++;
-        // If cents deviation is under 28, consider it well in-tune
-        if (Math.abs(cents) <= 28) {
+        const absCents = Math.abs(cents);
+        if (absCents <= 28) {
           this.inTuneFrames++;
         }
+
+        // 3. Progressive Score Calculation starting from 0 as the singer hits tones
+        if (dt > 0) {
+          // Pitch accuracy points per second
+          let rate = 1.3; // Voice detected with pitch, slightly off-tone
+          if (absCents <= 18) {
+            rate = 4.5; // In-tune!
+          } else if (absCents <= 35) {
+            rate = 3.0; // Close to target tone
+          }
+
+          this.accumulatedVocalScore = Math.min(100, this.accumulatedVocalScore + rate * dt);
+
+          // Small bonus for hitting new distinct musical notes (up to 16 notes)
+          if (this.distinctNotesHit.size < 16 && !this.distinctNotesHit.has(note)) {
+            this.distinctNotesHit.add(note);
+            this.accumulatedVocalScore = Math.min(100, this.accumulatedVocalScore + 0.8);
+          }
+        }
+      }
+
+      // Energy score climbs from 0 based on vocal projection
+      if (dt > 0 && volume >= 10) {
+        const energyRate = 3.2 * Math.min(1.4, volume / 60);
+        this.accumulatedEnergyScore = Math.min(100, this.accumulatedEnergyScore + energyRate * dt);
       }
     }
 
     this.totalAnalyzedFrames++;
-
-    // Track active singing seconds
-    const now = Date.now();
-    if (isSinging) {
-      const deltaSec = (now - this.lastAnalysisTime) / 1000;
-      if (deltaSec > 0 && deltaSec < 0.5) {
-        this.singingSeconds += deltaSec;
-      }
-    }
-    this.lastAnalysisTime = now;
-
-    // 3. Dynamic Score Calculation based on live vocal pitch and energy
-    if (this.totalAnalyzedFrames % 10 === 0) {
-      if (this.singingFrames > 5) {
-        const tuneRatio = this.inTuneFrames / this.singingFrames;
-        // Base score scales from 80 up to 99 depending on pitch stability
-        const targetVocalScore = Math.min(99, Math.round(76 + tuneRatio * 22 + (clarity > 60 ? 2 : 0)));
-        // Smoothly adjust score
-        this.accumulatedVocalScore = Math.round(
-          this.accumulatedVocalScore * 0.9 + targetVocalScore * 0.1
-        );
-
-        // Energy score evaluates vocal projection and rhythm
-        const energyDynamic = Math.min(98, Math.round(78 + (volume / 100) * 18));
-        this.accumulatedEnergyScore = Math.round(
-          this.accumulatedEnergyScore * 0.92 + energyDynamic * 0.08
-        );
-      }
-    }
 
     this.lastMetrics = {
       volume,
@@ -264,14 +577,12 @@ class AudioEngine {
       note,
       cents,
       clarity,
-      vocalScore: this.accumulatedVocalScore,
-      energyScore: this.accumulatedEnergyScore,
+      vocalScore: Math.min(100, Math.round(this.accumulatedVocalScore)),
+      energyScore: Math.min(100, Math.round(this.accumulatedEnergyScore)),
       totalSingingSeconds: Math.round(this.singingSeconds)
     };
 
-    if (this.onMetricsCallback) {
-      this.onMetricsCallback(this.lastMetrics);
-    }
+    this.notifyListeners(false);
 
     this.rafId = requestAnimationFrame(this.runVocalAnalyserLoop);
   };
@@ -286,7 +597,7 @@ class AudioEngine {
       rms += buffer[i] * buffer[i];
     }
     rms = Math.sqrt(rms / SIZE);
-    if (rms < 0.015) {
+    if (rms < 0.012) {
       return { pitch: -1, clarity: 0 };
     }
 
@@ -312,11 +623,12 @@ class AudioEngine {
 
     const clarity = maxCorr / (rms * rms);
 
-    if (bestPeriod > 0 && clarity > 0.45) {
+    if (bestPeriod > 0 && clarity > 0.36) {
       // Parabolic interpolation for fine-grained frequency resolution
       const prev = bestPeriod > 1 ? this.getLagCorrelation(buffer, bestPeriod - 1) : maxCorr;
       const next = bestPeriod < maxPeriod ? this.getLagCorrelation(buffer, bestPeriod + 1) : maxCorr;
-      const delta = (next - prev) / (2 * (2 * maxCorr - next - prev) || 1);
+      const denom = 2 * (2 * maxCorr - next - prev);
+      const delta = denom !== 0 ? (next - prev) / denom : 0;
       const refinedPeriod = bestPeriod + delta;
 
       const pitch = sampleRate / refinedPeriod;
@@ -339,7 +651,7 @@ class AudioEngine {
     const noteNum = 12 * (Math.log(freq / 440) / Math.log(2)) + 69;
     const roundedNote = Math.round(noteNum);
     const cents = Math.round((noteNum - roundedNote) * 100);
-    const noteName = NOTE_STRINGS[roundedNote % 12];
+    const noteName = NOTE_STRINGS[((roundedNote % 12) + 12) % 12];
     const octave = Math.floor(roundedNote / 12) - 1;
     return {
       note: `${noteName}${octave}`,

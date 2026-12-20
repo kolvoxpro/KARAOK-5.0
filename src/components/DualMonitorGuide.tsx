@@ -27,11 +27,12 @@ import {
   Camera,
   ListMusic
 } from 'lucide-react';
-import officialQrCodeImage from '../assets/images/QRCode_Facil.png';
 import { QueueItem, LiveReaction, ReactionCounts, ReactionType, SystemSettings, VocalMetrics } from '../types';
 import { cloudSync } from '../services/cloudSync';
 import { audioEngine } from '../services/audioEngine';
 import { VocalScoreLiveMeter } from './VocalScoreLiveMeter';
+import { ProjectorQrCode } from './ProjectorQrCode';
+import { DEFAULT_PUBLIC_QR_URL, QR_LIGHT_COLOR } from '../utils/url';
 
 function formatTime(sec: number): string {
   const m = Math.floor(Math.max(0, sec) / 60);
@@ -142,8 +143,8 @@ export const DualMonitorGuide: React.FC<DualMonitorGuideProps> = ({
     note: '--',
     cents: 0,
     clarity: 0,
-    vocalScore: 85,
-    energyScore: 85,
+    vocalScore: 0,
+    energyScore: 0,
     totalSingingSeconds: 0
   });
   const [micActive, setMicActive] = useState<boolean>(false);
@@ -959,11 +960,12 @@ export const DualMonitorGuide: React.FC<DualMonitorGuideProps> = ({
           {/* QR Code Quick Preview in Monitor Guide */}
           <div className="p-3 bg-neutral-900 rounded-xl border border-neutral-800 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2.5">
-              <div className="bg-white p-1.5 rounded-xl shrink-0">
-                <img
-                  src={officialQrCodeImage || '/qrcode_facil.png'}
-                  alt="QR Code"
-                  className="w-20 h-20 object-contain"
+              <div className="p-1 rounded-xl shrink-0" style={{ backgroundColor: QR_LIGHT_COLOR }}>
+                <ProjectorQrCode
+                  value={DEFAULT_PUBLIC_QR_URL}
+                  alt="QR Code Oficial"
+                  sizePx={80}
+                  marginModules={4}
                 />
               </div>
               <div>

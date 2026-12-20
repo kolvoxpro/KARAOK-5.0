@@ -178,8 +178,8 @@ export default function App() {
         setCurrentView('mobile');
       } else {
         setCurrentView('public');
-        setIsIntermission(true);
-        setIntermissionCountdown(20);
+        setIsIntermission(false);
+        setIntermissionCountdown(0);
         setIsPlaying(false);
         setPlaybackTime(0);
 
@@ -187,13 +187,9 @@ export default function App() {
           const cached = safeStorage.getItem('karaoke50_playback_sync');
           if (cached) {
             const parsed = JSON.parse(cached);
-            if (Date.now() - (parsed.timestamp || 0) < 300000) {
-              if (typeof parsed.isIntermission === 'boolean') setIsIntermission(parsed.isIntermission);
-              if (typeof parsed.intermissionCountdown === 'number' && parsed.intermissionCountdown > 0) {
-                setIntermissionCountdown(parsed.intermissionCountdown);
-              }
-              if (typeof parsed.showingScore === 'boolean') setShowingScore(parsed.showingScore);
-              if (Array.isArray(parsed.queue)) setQueue(parsed.queue);
+            const hasActiveQueue = Array.isArray(parsed.queue) && parsed.queue.length > 0;
+            if (hasActiveQueue && Date.now() - (parsed.timestamp || 0) < 60000) {
+              setQueue(parsed.queue);
               if (parsed.isPlaying && parsed.currentTime > 5 && !parsed.isIntermission) {
                 setIsPlaying(true);
                 setPlaybackTime(parsed.currentTime);
@@ -1086,29 +1082,37 @@ export default function App() {
     if (currentQueueItem) {
       // 1. Calculate Real Score: Microphone Vocal (50%) + Soundboard Energy (25%) + Crowd Votes (25%)
       const vocalMetrics = audioEngine.getVocalMetrics();
-      const vocalScore = vocalMetrics.totalSingingSeconds > 2
-        ? vocalMetrics.vocalScore
-        : Math.floor(86 + Math.random() * 8);
+      const micIsOn = audioEngine.isMicrophoneActive();
+      const vocalScore =
+        micIsOn || vocalMetrics.totalSingingSeconds > 0
+          ? vocalMetrics.vocalScore
+          : Math.floor(86 + Math.random() * 8);
 
-      const energyScore = vocalMetrics.totalSingingSeconds > 2
-        ? vocalMetrics.energyScore
-        : Math.floor(88 + Math.random() * 8);
+      const energyScore =
+        micIsOn || vocalMetrics.totalSingingSeconds > 0
+          ? vocalMetrics.energyScore
+          : Math.floor(88 + Math.random() * 8);
 
       // Async fetch crowd votes and compute final score
       (async () => {
-        let crowdScore = 90;
+        let crowdScore = micIsOn ? 0 : 90;
         try {
           const crowdData = await api.getCrowdVotes();
           if (crowdData?.totalVotes > 0) {
             crowdScore = crowdData.averageScore;
-          } else {
+          } else if (!micIsOn) {
             const reactionBonus = Math.min(10, Math.floor(reactionCounts.total / 4));
             crowdScore = 88 + reactionBonus;
+          } else if (reactionCounts.total > 0) {
+            crowdScore = Math.min(100, reactionCounts.total * 4);
           }
         } catch {}
 
         // Combined score formula: 50% Vocal (Microphone) + 25% Energy + 25% Crowd Help
-        const finalScore = Math.min(100, Math.max(50, Math.round(vocalScore * 0.5 + energyScore * 0.25 + crowdScore * 0.25)));
+        const rawCombined = Math.round(vocalScore * 0.5 + energyScore * 0.25 + crowdScore * 0.25);
+        const finalScore = micIsOn
+          ? Math.min(100, Math.max(0, rawCombined))
+          : Math.min(100, Math.max(50, rawCombined));
 
         const scorePayload = {
           singerName: currentQueueItem.singerName,

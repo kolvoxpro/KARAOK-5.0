@@ -223,8 +223,8 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
     note: '--',
     cents: 0,
     clarity: 0,
-    vocalScore: 85,
-    energyScore: 85,
+    vocalScore: 0,
+    energyScore: 0,
     totalSingingSeconds: 0
   });
   const [crowdVotes, setCrowdVotes] = useState<{ totalVotes: number; averageScore: number }>({
@@ -346,15 +346,24 @@ export const OperatorDashboard: React.FC<OperatorDashboardProps> = ({
     };
   }, []);
 
+  // Keep live vocal score meter synced even when capture starts inside the setup modal
+  useEffect(() => {
+    setMicActive(audioEngine.isMicrophoneActive());
+    const unsub = audioEngine.subscribeMetrics((m) => {
+      setVocalMetrics(m);
+    });
+    return () => unsub();
+  }, []);
+
   // Microfone analyzer toggle for vocal scoring
   const toggleMicrophone = async () => {
     if (micActive) {
       audioEngine.stopMicrophone();
       setMicActive(false);
     } else {
-      const ok = await audioEngine.startMicrophone(undefined, (m) => {
-        setVocalMetrics(m);
-      });
+      const ok = await audioEngine.startMicrophone(
+        audioEngine.getSelectedDeviceId() || undefined
+      );
       setMicActive(ok);
     }
   };

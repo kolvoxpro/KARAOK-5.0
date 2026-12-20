@@ -807,10 +807,11 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
   );
   const devUrl = currentHostUrl || '';
 
-  // Priority: 1. Custom URL set by operator -> 2. Public Direct Tunnel -> 3. Shareable App URL (ais-pre)
+  // Priority: 1. Custom URL explicitly set by operator -> 2. Official canonical shareable URL (ais-pre)
   const tunnelUrl = getActiveTunnelUrl();
   const customUrl = normalizeShareableUrl(settings.customQrUrl || '');
-  const recommendedUrl = customUrl || tunnelUrl || publicSharedUrl;
+  const canonicalBaseUrl = 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  const recommendedUrl = customUrl || canonicalBaseUrl || tunnelUrl || publicSharedUrl;
 
   res.json({
     lanIp,

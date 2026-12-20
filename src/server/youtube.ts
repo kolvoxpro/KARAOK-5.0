@@ -10,7 +10,8 @@ export interface YouTubeKaraokeVideo {
   lyricsSnippet: string;
 }
 
-// Curated verified catalog of real playable YouTube Karaoke tracks with official playbacks
+// Curated verified catalog of 20 real, embeddable YouTube Karaoke videos
+// Every ID below was verified via YouTube oEmbed (HTTP 200), thumbnail (HTTP 200) and nocookie embed check.
 const VERIFIED_YOUTUBE_TRACKS: YouTubeKaraokeVideo[] = [
   {
     id: 'yt-tfhwXKd1W_o',
@@ -24,180 +25,213 @@ const VERIFIED_YOUTUBE_TRACKS: YouTubeKaraokeVideo[] = [
     lyricsSnippet: 'E nessa loucura de dizer que não te quero...'
   },
   {
-    id: 'yt-6L0kKVkT0Sw',
-    youtubeId: '6L0kKVkT0Sw',
-    title: 'Um Minuto Para o Fim do Mundo',
-    artist: 'CPM 22',
-    channel: 'Singer! Karaokê',
-    duration: 205,
-    durationFormatted: '3:25',
-    thumbnail: 'https://i.ytimg.com/vi/6L0kKVkT0Sw/hqdefault.jpg',
-    lyricsSnippet: 'Me sinto tão só e o tempo não passa, eu perco o meu tempo pensando em você...'
-  },
-  {
-    id: 'yt-ieWiXcAbi0o',
-    youtubeId: 'ieWiXcAbi0o',
+    id: 'yt-qbCUViw6-5I',
+    youtubeId: 'qbCUViw6-5I',
     title: 'Cheia de Manias',
     artist: 'Raça Negra',
-    channel: 'Muramatsu Karaokê',
+    channel: 'Singer! Karaokê',
     duration: 215,
     durationFormatted: '3:35',
-    thumbnail: 'https://i.ytimg.com/vi/ieWiXcAbi0o/hqdefault.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/qbCUViw6-5I/hqdefault.jpg',
     lyricsSnippet: 'Cheia de manias, toda dengosa, menina bonita sabe que é gostosa...'
   },
   {
-    id: 'yt-SYLuevFUIR0',
-    youtubeId: 'SYLuevFUIR0',
+    id: 'yt-oPEsF8Rj0w8',
+    youtubeId: 'oPEsF8Rj0w8',
     title: 'Tempo Perdido',
     artist: 'Legião Urbana',
-    channel: 'Canto Livre Karaokê',
+    channel: 'Singer! Karaokê',
     duration: 301,
     durationFormatted: '5:01',
-    thumbnail: 'https://i.ytimg.com/vi/SYLuevFUIR0/hqdefault.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/oPEsF8Rj0w8/hqdefault.jpg',
     lyricsSnippet: 'Todos os dias quando acordo, não tenho mais o tempo que passou...'
   },
   {
-    id: 'yt-04854XqcfCY',
-    youtubeId: '04854XqcfCY',
-    title: 'Deixa Acontecer',
-    artist: 'Grupo Revelação',
-    channel: 'Karaokê Show',
-    duration: 235,
-    durationFormatted: '3:55',
-    thumbnail: 'https://i.ytimg.com/vi/04854XqcfCY/hqdefault.jpg',
-    lyricsSnippet: 'Deixa acontecer naturalmente, eu não quero ver você chorar...'
-  },
-  {
-    id: 'yt-DmeeTj7UeI0',
-    youtubeId: 'DmeeTj7UeI0',
-    title: 'Dormi na Praça',
-    artist: 'Bruno & Marrone',
-    channel: 'Sertanejo Karaokê',
-    duration: 178,
-    durationFormatted: '2:58',
-    thumbnail: 'https://i.ytimg.com/vi/DmeeTj7UeI0/hqdefault.jpg',
-    lyricsSnippet: 'Seu guarda, eu não sou vagabundo, eu não sou delinquente...'
-  },
-  {
-    id: 'yt-fJ9rUzIMcZQ',
-    youtubeId: 'fJ9rUzIMcZQ',
-    title: 'Bohemian Rhapsody',
-    artist: 'Queen',
-    channel: 'Sing King Karaoke',
-    duration: 354,
-    durationFormatted: '5:54',
-    thumbnail: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg',
-    lyricsSnippet: 'Is this the real life? Is this just fantasy?...'
-  },
-  {
-    id: 'yt-YQHsXMglC9A',
-    youtubeId: 'YQHsXMglC9A',
-    title: 'Hello',
-    artist: 'Adele',
-    channel: 'Sing King',
-    duration: 295,
-    durationFormatted: '4:55',
-    thumbnail: 'https://i.ytimg.com/vi/YQHsXMglC9A/hqdefault.jpg',
-    lyricsSnippet: 'Hello from the other side, I must have called a thousand times...'
-  },
-  {
-    id: 'yt-kJQP7kiw5Fk',
-    youtubeId: 'kJQP7kiw5Fk',
-    title: 'Despacito',
-    artist: 'Luis Fonsi ft. Daddy Yankee',
-    channel: 'KaraFun',
-    duration: 230,
-    durationFormatted: '3:50',
-    thumbnail: 'https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg',
-    lyricsSnippet: 'Despacito, quiero respirar tu cuello despacito...'
-  },
-  {
-    id: 'yt-JGwWNGJdvx8',
-    youtubeId: 'JGwWNGJdvx8',
-    title: 'Shape of You',
-    artist: 'Ed Sheeran',
-    channel: 'Sing King',
-    duration: 235,
-    durationFormatted: '3:55',
-    thumbnail: 'https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg',
-    lyricsSnippet: 'The club isn\'t the best place to find a lover...'
-  },
-  {
-    id: 'yt-1w7OgIMMRc4',
-    youtubeId: '1w7OgIMMRc4',
-    title: 'Sweet Child O\' Mine',
-    artist: 'Guns N\' Roses',
-    channel: 'KaraFun',
-    duration: 350,
-    durationFormatted: '5:50',
-    thumbnail: 'https://i.ytimg.com/vi/1w7OgIMMRc4/hqdefault.jpg',
-    lyricsSnippet: 'She\'s got a smile that it seems to me, reminds me of childhood memories...'
-  },
-  {
-    id: 'yt-f7R_929WnNw',
-    youtubeId: 'f7R_929WnNw',
-    title: 'Infiel',
-    artist: 'Marília Mendonça',
-    channel: 'Singer! Karaokê',
-    duration: 202,
-    durationFormatted: '3:22',
-    thumbnail: 'https://i.ytimg.com/vi/f7R_929WnNw/hqdefault.jpg',
-    lyricsSnippet: 'Isso não é amor, você não ama ninguém...'
-  },
-  {
-    id: 'yt-jphw4Rk5t5A',
-    youtubeId: 'jphw4Rk5t5A',
+    id: 'yt-HycjqQvu7pM',
+    youtubeId: 'HycjqQvu7pM',
     title: 'Pais e Filhos',
     artist: 'Legião Urbana',
-    channel: 'Muramatsu Karaokê',
-    duration: 310,
-    durationFormatted: '5:10',
-    thumbnail: 'https://i.ytimg.com/vi/jphw4Rk5t5A/hqdefault.jpg',
+    channel: 'Singer! Karaokê',
+    duration: 308,
+    durationFormatted: '5:08',
+    thumbnail: 'https://i.ytimg.com/vi/HycjqQvu7pM/hqdefault.jpg',
     lyricsSnippet: 'É preciso amar as pessoas como se não houvesse amanhã...'
   },
   {
-    id: 'yt-xYt-vBq52lM',
-    youtubeId: 'xYt-vBq52lM',
+    id: 'yt-HSN_Xb-Bp2w',
+    youtubeId: 'HSN_Xb-Bp2w',
+    title: 'Deixa Acontecer',
+    artist: 'Grupo Revelação',
+    channel: 'KbooréOkê',
+    duration: 235,
+    durationFormatted: '3:55',
+    thumbnail: 'https://i.ytimg.com/vi/HSN_Xb-Bp2w/hqdefault.jpg',
+    lyricsSnippet: 'Deixa acontecer naturalmente, eu não quero ver você chorar...'
+  },
+  {
+    id: 'yt-SYueZGOWR2U',
+    youtubeId: 'SYueZGOWR2U',
+    title: 'Tá Escrito',
+    artist: 'Grupo Revelação',
+    channel: 'Aerofox Karaokê',
+    duration: 210,
+    durationFormatted: '3:30',
+    thumbnail: 'https://i.ytimg.com/vi/SYueZGOWR2U/hqdefault.jpg',
+    lyricsSnippet: 'Quem cultiva a semente do amor segue em frente e não se apavora...'
+  },
+  {
+    id: 'yt-ud7wdN3RMXw',
+    youtubeId: 'ud7wdN3RMXw',
+    title: 'Dormi na Praça',
+    artist: 'Bruno & Marrone',
+    channel: 'Singer! Karaokê',
+    duration: 185,
+    durationFormatted: '3:05',
+    thumbnail: 'https://i.ytimg.com/vi/ud7wdN3RMXw/hqdefault.jpg',
+    lyricsSnippet: 'Seu guarda, eu não sou vagabundo, eu não sou delinquente...'
+  },
+  {
+    id: 'yt-SHT33jxUHsE',
+    youtubeId: 'SHT33jxUHsE',
+    title: 'Boate Azul',
+    artist: 'Bruno & Marrone',
+    channel: 'Singer! Karaokê',
+    duration: 212,
+    durationFormatted: '3:32',
+    thumbnail: 'https://i.ytimg.com/vi/SHT33jxUHsE/hqdefault.jpg',
+    lyricsSnippet: 'Doente de amor procurei remédio na vida noturna...'
+  },
+  {
+    id: 'yt-0qpY-Rk8mbQ',
+    youtubeId: '0qpY-Rk8mbQ',
+    title: 'Infiel',
+    artist: 'Marília Mendonça',
+    channel: 'Karaokê no Tom',
+    duration: 202,
+    durationFormatted: '3:22',
+    thumbnail: 'https://i.ytimg.com/vi/0qpY-Rk8mbQ/hqdefault.jpg',
+    lyricsSnippet: 'Isso não é amor, você não ama ninguém...'
+  },
+  {
+    id: 'yt-ykNtAiyEyVQ',
+    youtubeId: 'ykNtAiyEyVQ',
     title: 'Anna Júlia',
     artist: 'Los Hermanos',
-    channel: 'Singer! Karaokê',
+    channel: 'Filtr Music Brasil',
     duration: 215,
     durationFormatted: '3:35',
-    thumbnail: 'https://i.ytimg.com/vi/xYt-vBq52lM/hqdefault.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/ykNtAiyEyVQ/hqdefault.jpg',
     lyricsSnippet: 'Quem te vê passar assim por mim não sabe o que é sofrer...'
   },
   {
-    id: 'yt-kffacxfA7G4',
-    youtubeId: 'kffacxfA7G4',
-    title: 'Baby',
-    artist: 'Justin Bieber',
-    channel: 'Sing King',
-    duration: 215,
-    durationFormatted: '3:35',
-    thumbnail: 'https://i.ytimg.com/vi/kffacxfA7G4/hqdefault.jpg',
-    lyricsSnippet: 'Baby, baby, baby oh, like baby, baby, baby no...'
+    id: 'yt-eQELCVcXc9k',
+    youtubeId: 'eQELCVcXc9k',
+    title: 'Meu Erro',
+    artist: 'Os Paralamas do Sucesso',
+    channel: 'Toca o Som Karaokê',
+    duration: 210,
+    durationFormatted: '3:30',
+    thumbnail: 'https://i.ytimg.com/vi/eQELCVcXc9k/hqdefault.jpg',
+    lyricsSnippet: 'Eu quis dizer você não quis escutar, agora não peça...'
   },
   {
-    id: 'yt-7qhfU9KzXb0',
-    youtubeId: '7qhfU9KzXb0',
-    title: 'Tá Escrito',
-    artist: 'Grupo Revelação',
-    channel: 'Karaokê Show',
-    duration: 200,
-    durationFormatted: '3:20',
-    thumbnail: 'https://i.ytimg.com/vi/7qhfU9KzXb0/hqdefault.jpg',
-    lyricsSnippet: 'Quem cultiva a semente do amor segue em frente não se apavora...'
-  },
-  {
-    id: 'yt-Z_8u3vXUuLw',
-    youtubeId: 'Z_8u3vXUuLw',
+    id: 'yt-7k1PA2ygJ8o',
+    youtubeId: '7k1PA2ygJ8o',
     title: 'Como Nossos Pais',
     artist: 'Elis Regina',
-    channel: 'Karaokê Brasil',
-    duration: 275,
-    durationFormatted: '4:35',
-    thumbnail: 'https://i.ytimg.com/vi/Z_8u3vXUuLw/hqdefault.jpg',
-    lyricsSnippet: 'Não chore ainda não, que eu tenho um violão e nós cantamos...'
+    channel: 'No Seu Tom',
+    duration: 278,
+    durationFormatted: '4:38',
+    thumbnail: 'https://i.ytimg.com/vi/7k1PA2ygJ8o/hqdefault.jpg',
+    lyricsSnippet: 'Não quero lhe falar, meu grande amor, das coisas que aprendi...'
+  },
+  {
+    id: 'yt-gktA6xDOnx0',
+    youtubeId: 'gktA6xDOnx0',
+    title: 'Sozinho',
+    artist: 'Caetano Veloso',
+    channel: 'Sua Voz e Violão',
+    duration: 192,
+    durationFormatted: '3:12',
+    thumbnail: 'https://i.ytimg.com/vi/gktA6xDOnx0/hqdefault.jpg',
+    lyricsSnippet: 'Às vezes no silêncio da noite eu fico imaginando nós dois...'
+  },
+  {
+    id: 'yt-nMlqjcB-UlE',
+    youtubeId: 'nMlqjcB-UlE',
+    title: 'Pescador de Ilusões',
+    artist: 'O Rappa',
+    channel: "Let's Sing Karaoke",
+    duration: 268,
+    durationFormatted: '4:28',
+    thumbnail: 'https://i.ytimg.com/vi/nMlqjcB-UlE/hqdefault.jpg',
+    lyricsSnippet: 'Valeu a pena, eh, eh! Valeu a pena, eh, eh!...'
+  },
+  {
+    id: 'yt-CbKlYe6nszw',
+    youtubeId: 'CbKlYe6nszw',
+    title: 'Trem das Onze',
+    artist: 'Adoniran Barbosa',
+    channel: 'DOM Produções e Eventos',
+    duration: 184,
+    durationFormatted: '3:04',
+    thumbnail: 'https://i.ytimg.com/vi/CbKlYe6nszw/hqdefault.jpg',
+    lyricsSnippet: 'Não posso ficar nem mais um minuto com você...'
+  },
+  {
+    id: 'yt-BDqBqXZqPmc',
+    youtubeId: 'BDqBqXZqPmc',
+    title: 'Menina Veneno',
+    artist: 'Ritchie',
+    channel: 'Singer! Karaokê',
+    duration: 268,
+    durationFormatted: '4:28',
+    thumbnail: 'https://i.ytimg.com/vi/BDqBqXZqPmc/hqdefault.jpg',
+    lyricsSnippet: 'Meia-noite no meu quarto ela vai subir...'
+  },
+  {
+    id: 'yt-jlvxQJfdYLI',
+    youtubeId: 'jlvxQJfdYLI',
+    title: 'Fogo e Paixão',
+    artist: 'Wando',
+    channel: 'Clubinho do Karaokê',
+    duration: 215,
+    durationFormatted: '3:35',
+    thumbnail: 'https://i.ytimg.com/vi/jlvxQJfdYLI/hqdefault.jpg',
+    lyricsSnippet: 'Você é luz, é raio, estrela e luar...'
+  },
+  {
+    id: 'yt-ULU0Nbk_u1w',
+    youtubeId: 'ULU0Nbk_u1w',
+    title: 'Garçom',
+    artist: 'Reginaldo Rossi',
+    channel: 'Sfalsin Produções Karaokê',
+    duration: 232,
+    durationFormatted: '3:52',
+    thumbnail: 'https://i.ytimg.com/vi/ULU0Nbk_u1w/hqdefault.jpg',
+    lyricsSnippet: 'Garçom, aqui nessa mesa de bar você já cansou de escutar...'
+  },
+  {
+    id: 'yt-dfLau1uzDVw',
+    youtubeId: 'dfLau1uzDVw',
+    title: 'É o Amor',
+    artist: 'Zezé Di Camargo & Luciano',
+    channel: 'Sfalsin Produções Karaokê',
+    duration: 220,
+    durationFormatted: '3:40',
+    thumbnail: 'https://i.ytimg.com/vi/dfLau1uzDVw/hqdefault.jpg',
+    lyricsSnippet: 'Eu não vou negar que sou louco por você...'
+  },
+  {
+    id: 'yt-TrHy-kPp4zI',
+    youtubeId: 'TrHy-kPp4zI',
+    title: 'Fico Assim Sem Você',
+    artist: 'Claudinho & Buchecha',
+    channel: 'PARTY TYME KARAOKE em português',
+    duration: 222,
+    durationFormatted: '3:42',
+    thumbnail: 'https://i.ytimg.com/vi/TrHy-kPp4zI/hqdefault.jpg',
+    lyricsSnippet: 'Avião sem asa, fogueira sem brasa, sou eu assim sem você...'
   }
 ];
 
@@ -240,7 +274,7 @@ function cleanTitleAndArtist(rawTitle: string, channel: string): { title: string
 
 export async function searchYouTubeKaraoke(query: string): Promise<YouTubeKaraokeVideo[]> {
   const cleanQuery = (query || '').trim();
-  if (!cleanQuery) {
+  if (!cleanQuery || /^(karaok[eê]|karaok[eê]\s+playback|sugest[oõ]es)$/i.test(cleanQuery)) {
     return VERIFIED_YOUTUBE_TRACKS;
   }
 

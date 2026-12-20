@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
 import officialQrCodeImage from '../assets/images/QRCode_Facil.png';
 import {
@@ -25,7 +26,13 @@ import { audioEngine } from '../services/audioEngine';
 import { api } from '../services/api';
 import { cloudSync } from '../services/cloudSync';
 import { safeStorage } from '../utils/storage';
-import { normalizeShareableUrl, buildMobileUrl } from '../utils/url';
+import {
+  DEFAULT_PUBLIC_BASE_URL,
+  QR_DARK_COLOR,
+  QR_LIGHT_COLOR,
+  normalizeShareableUrl,
+  buildMobileUrl
+} from '../utils/url';
 
 interface PublicScreenProps {
   currentQueueItem: QueueItem | null;
@@ -83,29 +90,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   });
   const [showQrDuringSongs, setShowQrDuringSongs] = useState<boolean>(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const [localIntermission, setLocalIntermission] = useState<boolean>(() => {
-    if (typeof isIntermission === 'boolean') return isIntermission;
-    try {
-      const cached = safeStorage.getItem('karaoke50_playback_sync');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (typeof parsed.isIntermission === 'boolean') return parsed.isIntermission;
-        if (parsed.isPlaying && parsed.currentTime > 5) return false;
-      }
-    } catch {}
-    return false;
-  });
-  const [localCountdown, setLocalCountdown] = useState<number>(() => {
-    if (typeof intermissionCountdown === 'number') return intermissionCountdown;
-    try {
-      const cached = safeStorage.getItem('karaoke50_playback_sync');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (typeof parsed.intermissionCountdown === 'number') return parsed.intermissionCountdown;
-      }
-    } catch {}
-    return 20;
-  });
+  const [sharedQrDataUrl, setSharedQrDataUrl] = useState<string>('');
+  const [localIntermission, setLocalIntermission] = useState<boolean>(false);
+  const [localCountdown, setLocalCountdown] = useState<number>(0);
   const [localItem, setLocalItem] = useState<QueueItem | null>(currentQueueItem);
   const [localIsPlaying, setLocalIsPlaying] = useState<boolean>(isPlaying);
   const [localPlaybackTime, setLocalPlaybackTime] = useState<number>(currentTime);
@@ -192,7 +179,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     }
   }, [intermissionCountdown, isSongAlreadyPlaying]);
 
-  const effectiveIsIntermission = !isSongAlreadyPlaying && (isIntermission || localIntermission);
+  const hasActiveOrUpcomingSong = Boolean(activeItem || nextSingerItem || effectiveNextQueue[0] || localUpcomingSinger);
+  const effectiveIsIntermission = !isSongAlreadyPlaying && hasActiveOrUpcomingSong && (isIntermission || localIntermission);
   const effectiveCountdown = isSongAlreadyPlaying ? 0 : (typeof localCountdown === 'number' ? localCountdown : (intermissionCountdown ?? 0));
   const activeIsPlaying = isSongAlreadyPlaying || isPlaying || localIsPlaying;
   const activeTime = typeof localPlaybackTime === 'number' && localPlaybackTime > 0 ? localPlaybackTime : currentTime;
@@ -394,7 +382,7 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   const publicSharedCloudUrl = getSharedCloudUrl();
 
   const [publicBaseUrl, setPublicBaseUrl] = useState(() => {
-    return publicSharedCloudUrl;
+    return DEFAULT_PUBLIC_BASE_URL;
   });
 
   useEffect(() => {
@@ -454,8 +442,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       if (info?.showQrDuringSongs !== undefined) {
         setShowQrDuringSongs(info.showQrDuringSongs);
       }
-      const rawUrl = info?.customUrl || stored || info?.recommendedUrl || publicSharedCloudUrl;
-      setPublicBaseUrl(normalizeShareableUrl(rawUrl));
+      const rawUrl = info?.customUrl || stored || DEFAULT_PUBLIC_BASE_URL;
+      setPublicBaseUrl(normalizeShareableUrl(rawUrl) || DEFAULT_PUBLIC_BASE_URL);
     });
 
     let ch: BroadcastChannel | null = null;
@@ -534,8 +522,8 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
     note: '--',
     cents: 0,
     clarity: 0,
-    vocalScore: 85,
-    energyScore: 85,
+    vocalScore: 0,
+    energyScore: 0,
     totalSingingSeconds: 0
   });
   const [isMicActive, setIsMicActive] = useState<boolean>(false);
@@ -763,17 +751,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           const waitingItems = data.filter((q: any) => q.id !== currentId && q.status !== 'finished');
           setLocalQueueItems(waitingItems);
           if (!activeItemRef.current && data.length > 0) {
-            const first = data.find((q: any) => q.status === 'playing') || data[0];
-            if (first) {
-              setLocalItem(first);
-              setLocalUpcomingSinger({
-                singerName: first.singerName,
-                songTitle: first.songTitle,
-                artist: first.artist,
-                pitchShift: first.pitchShift
-              });
-              setLocalIntermission(true);
-              setLocalCountdown(20);
+            const playing = data.find((q: any) => q.status === 'playing');
+            if (playing) {
+              setLocalItem(playing);
             }
           }
         }
@@ -1000,17 +980,9 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         const waitingItems = data.filter((q: any) => q.id !== currentId && q.status !== 'finished');
         setLocalQueueItems(waitingItems);
         if (!activeItemRef.current && data.length > 0) {
-          const first = data.find((q: any) => q.status === 'playing') || data[0];
-          if (first) {
-            setLocalItem(first);
-            setLocalUpcomingSinger({
-              singerName: first.singerName,
-              songTitle: first.songTitle,
-              artist: first.artist,
-              pitchShift: first.pitchShift
-            });
-            setLocalIntermission(true);
-            setLocalCountdown(20);
+          const playing = data.find((q: any) => q.status === 'playing');
+          if (playing) {
+            setLocalItem(playing);
           }
         }
       }
@@ -1027,6 +999,34 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
   const sessionCode = event?.sessionCode || 'KARAOKE50';
   const mobileUrl = buildMobileUrl(publicBaseUrl, sessionCode);
   const hasCustomQr = Boolean(customQrImage && !customQrImage.includes('qrcode_facil.png'));
+
+  // Generate ONE single high-contrast QR Code image reused verbatim on both
+  // the standby screen and the compact corner overlay during songs.
+  useEffect(() => {
+    if (hasCustomQr || !mobileUrl) {
+      setSharedQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(mobileUrl, {
+      width: 540,
+      margin: 4,
+      errorCorrectionLevel: 'L',
+      color: {
+        dark: QR_DARK_COLOR,
+        light: QR_LIGHT_COLOR
+      }
+    })
+      .then((url) => {
+        if (!cancelled) {
+          setSharedQrDataUrl(url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mobileUrl, hasCustomQr]);
 
   // Trigger celebration confetti when score screen shows
   useEffect(() => {
@@ -1537,22 +1537,26 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               </div>
             </div>
 
-            {/* QR Code compacto proporcional no canto inferior direito */}
+            {/* Mesmo QR Code da tela inicial (antirreflexo para projetor) no canto inferior direito */}
             {showQrDuringSongs && (mobileUrl || hasCustomQr) && (
-              <div className="fixed bottom-11 right-2 z-40 bg-neutral-950 p-1 rounded-xl border border-cyan-400 shadow-lg flex flex-col items-center gap-0.5 pointer-events-auto">
-                <div className="bg-white p-0.5 rounded-md shrink-0">
+              <div className="fixed bottom-11 right-2 z-40 bg-neutral-950 p-1 rounded-xl border border-neutral-700 flex flex-col items-center gap-0.5 pointer-events-auto">
+                <div
+                  className="p-0.5 rounded-lg shrink-0"
+                  style={{ backgroundColor: QR_LIGHT_COLOR }}
+                >
                   <ProjectorQrCode
                     value={mobileUrl}
                     customImage={customQrImage}
+                    dataUrlOverride={sharedQrDataUrl}
                     alt="QR Code para pedir música"
-                    marginModules={3}
-                    sizePx={104}
-                    sizeCss="clamp(68px, 16vmin, 108px)"
+                    marginModules={4}
+                    sizePx={116}
+                    sizeCss="clamp(96px, 22vmin, 132px)"
                   />
                 </div>
                 <div className="text-center leading-tight px-0.5">
-                  <div className="text-[8px] font-bold text-cyan-300 uppercase tracking-wide flex items-center justify-center gap-0.5">
-                    <Smartphone className="w-2.5 h-2.5 text-cyan-300" />
+                  <div className="text-[8px] font-bold text-neutral-300 uppercase tracking-wide flex items-center justify-center gap-0.5">
+                    <Smartphone className="w-2.5 h-2.5 text-neutral-300" />
                     <span>Peça música</span>
                   </div>
                 </div>
@@ -1576,22 +1580,26 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
               Aponte a câmera do celular para o QR Code para buscar qualquer música e entrar na fila. Sem login e sem instalar nada!
             </p>
 
-            <div className="p-1.5 bg-white rounded-xl inline-block shadow-lg mx-auto shrink-0">
-              {mobileUrl ? (
+            <div
+              className="p-1.5 rounded-xl inline-block mx-auto shrink-0 border border-neutral-700"
+              style={{ backgroundColor: QR_LIGHT_COLOR }}
+            >
+              {mobileUrl || hasCustomQr ? (
                 <ProjectorQrCode
                   value={mobileUrl}
                   customImage={customQrImage}
+                  dataUrlOverride={sharedQrDataUrl}
                   alt="QR Code para o público cantar"
-                  marginModules={3}
+                  marginModules={4}
                   sizePx={196}
                   sizeCss="clamp(112px, 34vh, 210px)"
                 />
               ) : (
                 <div
-                  className="flex flex-col items-center justify-center text-neutral-500 gap-1"
+                  className="flex flex-col items-center justify-center text-neutral-700 gap-1"
                   style={{ width: 'clamp(112px, 34vh, 210px)', height: 'clamp(112px, 34vh, 210px)' }}
                 >
-                  <QrIcon className="w-7 h-7 text-cyan-500" />
+                  <QrIcon className="w-7 h-7 text-neutral-800" />
                   <span className="text-[10px]">Gerando QR Code...</span>
                 </div>
               )}
