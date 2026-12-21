@@ -640,7 +640,7 @@ export const api = {
       if (res.ok) return await res.json();
     } catch {}
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const publicSharedUrl = normalizeShareableUrl(origin) || 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+    const publicSharedUrl = normalizeShareableUrl(origin) || 'https://karaok-5-0.ai.studio';
     const isLive = typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && !window.location.hostname.startsWith('192.168.');
     return {
       lanIp: '192.168.1.100',

@@ -1,5 +1,5 @@
 export const DEFAULT_PUBLIC_BASE_URL =
-  'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  'https://karaok-5-0.ai.studio';
 
 export const DEFAULT_PUBLIC_QR_URL =
   `${DEFAULT_PUBLIC_BASE_URL}/?mode=mobile&session=KARAOKE50`;

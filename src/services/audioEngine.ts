@@ -194,6 +194,19 @@ class AudioEngine {
   }
 
   /**
+   * Enumerate all connected audio output devices (Bluetooth speakers, mixers, HDMI, USB audio)
+   */
+  public async getAudioOutputDevices(): Promise<MediaDeviceInfo[]> {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return [];
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return devices.filter((d) => d.kind === 'audiooutput' && d.label && d.label.trim().length > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Request audio permission so browsers expose the real names of paired Bluetooth / USB mixers,
    * then return the updated list of audio input devices.
    */
@@ -231,6 +244,47 @@ class AudioEngine {
   }
 
   /**
+   * Check real Bluetooth radio availability via Web Bluetooth API.
+   */
+  public async checkBluetoothAvailability(): Promise<'available' | 'unavailable' | 'unsupported'> {
+    if (typeof navigator === 'undefined') return 'unsupported';
+    const nav = navigator as any;
+    if (!nav.bluetooth || typeof nav.bluetooth.requestDevice !== 'function') {
+      return 'unsupported';
+    }
+    if (typeof nav.bluetooth.getAvailability !== 'function') {
+      return 'available';
+    }
+    try {
+      const ok = await nav.bluetooth.getAvailability();
+      return ok ? 'available' : 'unavailable';
+    } catch {
+      return 'available';
+    }
+  }
+
+  /**
+   * List previously authorized BLE devices (if browser supports bluetooth.getDevices()).
+   */
+  public async getAuthorizedBluetoothDevices(): Promise<Array<{ id: string; name: string }>> {
+    if (typeof navigator === 'undefined') return [];
+    const nav = navigator as any;
+    if (!nav.bluetooth || typeof nav.bluetooth.getDevices !== 'function') {
+      return [];
+    }
+    try {
+      const list = await nav.bluetooth.getDevices();
+      if (!Array.isArray(list)) return [];
+      return list.map((d: any) => ({
+        id: String(d?.id || d?.name || Math.random()),
+        name: d?.name || 'Dispositivo Bluetooth'
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Scan nearby Bluetooth devices using the Web Bluetooth API to pair/identify a soundboard/mixer.
    * Note: Classic Bluetooth audio routing (A2DP/HFP) still flows through the OS audio input once paired.
    */
@@ -249,14 +303,14 @@ class AudioEngine {
         ok: false,
         status: 'unsupported',
         message:
-          'Este navegador ou projetor não permite buscar Bluetooth direto pela página. Pareie a mesa de som nas configurações Bluetooth do aparelho e clique em "Atualizar Lista".'
+          'Este navegador ou projetor não permite buscar Bluetooth direto pela página. Pareie a mesa de som nas configurações Bluetooth do aparelho e clique em "Atualizar".'
       };
     }
 
     try {
+      // Broadest possible Web Bluetooth discovery supported by browsers (all nearby BLE signals)
       const device = await nav.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: ['generic_access', 'device_information', 'battery_service']
+        acceptAllDevices: true
       });
 
       if (device?.gatt && typeof device.gatt.connect === 'function') {
@@ -280,7 +334,7 @@ class AudioEngine {
         ok: true,
         status: 'connected',
         deviceName: name,
-        message: `Bluetooth "${name}" conectado! Toque na entrada de áudio correspondente abaixo para iniciar a pontuação.`
+        message: `Bluetooth "${name}" encontrado e pareado! Toque na entrada de áudio correspondente abaixo para iniciar a pontuação.`
       };
     } catch (err: any) {
       const name = err?.name || '';
@@ -292,7 +346,7 @@ class AudioEngine {
             ok: false,
             status: 'error',
             message:
-              'Bluetooth desligado ou não disponível neste aparelho. Ligue o Bluetooth e tente novamente, ou conecte a mesa de som via cabo/USB.'
+              'Bluetooth desligado ou não detectado neste aparelho. Ligue o Bluetooth (e no Android ative Localização e permissão "Dispositivos próximos"). Em PC sem adaptador Bluetooth, conecte a mesa via USB/cabo P2.'
           };
         }
 
@@ -310,7 +364,7 @@ class AudioEngine {
             ok: false,
             status: 'error',
             message:
-              'O Bluetooth deste aparelho parece estar desligado. Ative o Bluetooth no celular/PC/projetor e clique em "Pesquisar Bluetooth" novamente.'
+              'Bluetooth desligado neste aparelho. Ligue o Bluetooth (e no Android ative também Localização) e toque em "Pesquisar e Parear Bluetooth" novamente.'
           };
         }
 
@@ -318,7 +372,7 @@ class AudioEngine {
           ok: false,
           status: 'cancelled',
           message:
-            'Nenhum dispositivo Bluetooth selecionado. Se a sua mesa de som não apareceu na janelinha (mesas e caixas de som antigas usam Bluetooth de áudio clássico), ligue o modo de pareamento, pareie-a uma vez no Bluetooth do aparelho e toque na entrada dela logo abaixo.'
+            'Nenhum dispositivo selecionado. Se a mesa de som não apareceu na busca (mesas e caixas de som comuns usam Bluetooth de áudio clássico), coloque-a em modo de pareamento, conecte uma vez no Bluetooth do aparelho e toque na entrada dela abaixo.'
         };
       }
 

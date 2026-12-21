@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { api } from './services/api';
 import { audioEngine } from './services/audioEngine';
 import { cloudSync } from './services/cloudSync';
@@ -17,16 +17,17 @@ import {
   SupportTicket
 } from './types';
 import { INITIAL_SONGS } from './data/initialCatalog';
-import { LandingPage } from './components/LandingPage';
-import { OperatorDashboard } from './components/OperatorDashboard';
 import { PublicScreen } from './components/PublicScreen';
 import { MobileGuestView } from './components/MobileGuestView';
-import { AuthModal } from './components/AuthModal';
-import { CheckoutModal } from './components/CheckoutModal';
-import { QrCodeModal } from './components/QrCodeModal';
-import { DualMonitorGuide } from './components/DualMonitorGuide';
-import { PhotoCaptureModal } from './components/PhotoCaptureModal';
-import { ScoreModal } from './components/ScoreModal';
+
+const LandingPage = lazy(() => import('./components/LandingPage').then((m) => ({ default: m.LandingPage })));
+const OperatorDashboard = lazy(() => import('./components/OperatorDashboard').then((m) => ({ default: m.OperatorDashboard })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
+const CheckoutModal = lazy(() => import('./components/CheckoutModal').then((m) => ({ default: m.CheckoutModal })));
+const QrCodeModal = lazy(() => import('./components/QrCodeModal').then((m) => ({ default: m.QrCodeModal })));
+const DualMonitorGuide = lazy(() => import('./components/DualMonitorGuide').then((m) => ({ default: m.DualMonitorGuide })));
+const PhotoCaptureModal = lazy(() => import('./components/PhotoCaptureModal').then((m) => ({ default: m.PhotoCaptureModal })));
+const ScoreModal = lazy(() => import('./components/ScoreModal').then((m) => ({ default: m.ScoreModal })));
 
 // Cross-tab broadcast channel for instantaneous real-time sync across monitors & devices
 let syncChannel: BroadcastChannel | null = null;
@@ -234,6 +235,24 @@ export default function App() {
   useEffect(() => {
     const loadData = async () => {
       try {
+        // Fast path for mobile QR-code guests: only load the 3 tiny payloads needed to participate
+        if (currentView === 'mobile') {
+          const [eventRes, queueRes, settingsRes] = await Promise.all([
+            api.getActiveEvent(),
+            api.getQueue(),
+            api.getSettings()
+          ]);
+          if (eventRes) {
+            setEvent(eventRes);
+            if (eventRes.sessionCode) {
+              cloudSync.setSession(eventRes.sessionCode);
+            }
+          }
+          if (queueRes) setQueue(queueRes);
+          if (settingsRes) setSettings({ ...settingsRes, autoDjEnabled: false });
+          return;
+        }
+
         const [
           userRes,
           eventRes,
@@ -299,7 +318,7 @@ export default function App() {
     };
 
     loadData();
-  }, []);
+  }, [currentView === 'mobile']);
 
   // 3. Robust Real-time sync: SSE + BroadcastChannel + window Storage event + 600ms polling fallback
   useEffect(() => {
@@ -1583,7 +1602,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <Suspense fallback={<div className="min-h-screen bg-neutral-950" />}>
       {currentView === 'landing' ? (
         <LandingPage
           plans={plans}
@@ -1770,6 +1789,6 @@ export default function App() {
           }
         }}
       />
-    </>
+    </Suspense>
   );
 }

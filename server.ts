@@ -89,9 +89,16 @@ async function startServer() {
   } else {
     // Production mode
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use('/assets', express.static(path.resolve(distPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true
+    }));
+    app.use(express.static(distPath, {
+      maxAge: 0
+    }));
 
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }

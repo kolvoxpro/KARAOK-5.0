@@ -39,11 +39,14 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
   onMicStateChange
 }) => {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [outputDevices, setOutputDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [scanningBt, setScanningBt] = useState(false);
   const [btResult, setBtResult] = useState<BluetoothScanResult | null>(null);
+  const [btAvailability, setBtAvailability] = useState<'checking' | 'available' | 'unavailable' | 'unsupported'>('checking');
+  const [authorizedBleDevices, setAuthorizedBleDevices] = useState<Array<{ id: string; name: string }>>([]);
   const [pairedBtName, setPairedBtName] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
@@ -72,6 +75,8 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
         if (requestPermission) {
           const result = await audioEngine.requestPermissionAndGetDevices();
           applyDeviceList(result.devices);
+          const outs = await audioEngine.getAudioOutputDevices();
+          setOutputDevices(outs);
           if (!result.permissionGranted && result.errorMessage) {
             setMicError(result.errorMessage);
           }
@@ -79,6 +84,8 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
         } else {
           const list = await audioEngine.getAudioInputDevices();
           applyDeviceList(list);
+          const outs = await audioEngine.getAudioOutputDevices();
+          setOutputDevices(outs);
           return list;
         }
       } finally {
@@ -98,6 +105,8 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
     setMicError(audioEngine.getLastError());
 
     loadDevices(false);
+    audioEngine.checkBluetoothAvailability().then(setBtAvailability);
+    audioEngine.getAuthorizedBluetoothDevices().then(setAuthorizedBleDevices);
 
     const unsubscribe = audioEngine.subscribeMetrics((metrics) => {
       setTestMetrics(metrics);
@@ -132,6 +141,8 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
       if (result.ok && result.deviceName) {
         setPairedBtName(result.deviceName);
       }
+      audioEngine.checkBluetoothAvailability().then(setBtAvailability);
+      audioEngine.getAuthorizedBluetoothDevices().then(setAuthorizedBleDevices);
 
       // 2. Always scan & unlock real OS-paired Bluetooth / USB / mic audio inputs right inside the modal
       const foundDevices = await loadDevices(true);
@@ -327,20 +338,29 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
             {scanningBt ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Pesquisando dispositivos Bluetooth próximos...</span>
+                <span>Buscando sinais Bluetooth próximos...</span>
               </>
             ) : (
               <>
                 <Search className="w-3.5 h-3.5" />
                 <Bluetooth className="w-3.5 h-3.5" />
-                <span>Pesquisar Bluetooth (Conectar Mesa de Som)</span>
+                <span>Pesquisar e Parear Bluetooth</span>
               </>
             )}
           </button>
 
+          {btAvailability === 'unavailable' && !btResult && (
+            <div className="p-2.5 rounded-xl border border-amber-700/70 bg-amber-950/35 text-[11px] text-amber-200 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                Rádio Bluetooth desligado ou ausente neste aparelho. Ligue o Bluetooth (no Android ative também <strong>Localização</strong> e <strong>Dispositivos próximos</strong>) para buscar sinais.
+              </span>
+            </div>
+          )}
+
           {btResult && (
             <div
-              className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${
+              className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${
                 btResult.ok
                   ? 'bg-emerald-950/40 border-emerald-700/70 text-emerald-300'
                   : btResult.status === 'cancelled'
@@ -348,12 +368,40 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
                   : 'bg-amber-950/40 border-amber-700/70 text-amber-200'
               }`}
             >
-              {btResult.ok ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2">
+                {btResult.ok ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                )}
+                <span>{btResult.message}</span>
+              </div>
+              {btResult.status === 'error' && (
+                <div className="pl-6 text-[10px] text-amber-100/80 space-y-0.5">
+                  <div>1. Ative o Bluetooth no aparelho e deixe a mesa em modo pareamento.</div>
+                  <div>2. No Android, ative também Localização (GPS) e Dispositivos próximos.</div>
+                  <div>3. Se a mesa for de áudio clássico, pareie no Bluetooth do sistema e toque em &quot;Atualizar&quot;.</div>
+                </div>
               )}
-              <span>{btResult.message}</span>
+            </div>
+          )}
+
+          {authorizedBleDevices.length > 0 && (
+            <div className="pt-1 space-y-1">
+              <div className="text-[10px] uppercase tracking-wider text-neutral-500 font-semibold">
+                Sinais Bluetooth já autorizados:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {authorizedBleDevices.map((d) => (
+                  <span
+                    key={d.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-950/60 border border-blue-700/60 text-blue-200 text-[10px] font-medium"
+                  >
+                    <Bluetooth className="w-3 h-3 text-blue-400" />
+                    {d.name}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -438,6 +486,25 @@ export const MicrophoneSetupModal: React.FC<MicrophoneSetupModalProps> = ({
               <p className="text-[10px] text-emerald-400">
                 Entrada ativa: {selectedDevice.label}
               </p>
+            )}
+
+            {outputDevices.length > 0 && (
+              <div className="pt-1 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-neutral-500 font-semibold">
+                  Outras saídas Bluetooth / áudio detectadas no aparelho:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {outputDevices.map((d, idx) => (
+                    <span
+                      key={d.deviceId || idx}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-950 border border-neutral-800 text-neutral-300 text-[10px]"
+                    >
+                      <Volume2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <span className="truncate max-w-[200px]">{d.label}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
 

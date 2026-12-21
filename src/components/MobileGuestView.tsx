@@ -99,14 +99,14 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     { type: 'rocket', emoji: '🚀', label: 'Espetáculo', desc: 'Voando alto' }
   ];
 
-  // Live search on YouTube
+  // Live search on YouTube (immediate on initial load, debounced while typing)
   useEffect(() => {
     let active = true;
     const q = selectedGenre !== 'Todos' && !search
       ? `${selectedGenre} karaoke`
       : search;
 
-    const timer = setTimeout(async () => {
+    const runSearch = async () => {
       setLoadingYouTube(true);
       try {
         const videos = await api.searchYouTube(q || 'karaoke');
@@ -118,7 +118,16 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
       } finally {
         if (active) setLoadingYouTube(false);
       }
-    }, 350);
+    };
+
+    if (!search.trim()) {
+      runSearch();
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = setTimeout(runSearch, 300);
 
     return () => {
       active = false;

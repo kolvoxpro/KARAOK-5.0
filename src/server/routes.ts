@@ -807,10 +807,10 @@ apiRouter.get('/network-info', (req: Request, res: Response) => {
   );
   const devUrl = currentHostUrl || '';
 
-  // Priority: 1. Custom URL explicitly set by operator -> 2. Official canonical shareable URL (ais-pre)
+  // Priority: 1. Custom URL explicitly set by operator -> 2. Direct published URL (0 redirects, fast QR open)
   const tunnelUrl = getActiveTunnelUrl();
   const customUrl = normalizeShareableUrl(settings.customQrUrl || '');
-  const canonicalBaseUrl = 'https://ais-pre-zpcx6oattcp7qmjuiacmzl-855002600123.us-east1.run.app';
+  const canonicalBaseUrl = 'https://karaok-5-0.ai.studio';
   const recommendedUrl = customUrl || canonicalBaseUrl || tunnelUrl || publicSharedUrl;
 
   res.json({
