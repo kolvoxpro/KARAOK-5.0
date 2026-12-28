@@ -834,47 +834,68 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
             </div>
           )}
 
-          {/* Search Input */}
-          <div className="p-3">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-3 text-neutral-500" />
+          {/* Highlighted Search & Genre Filter Card */}
+          <div className="mx-3 mt-1 mb-3 p-3.5 rounded-2xl bg-gradient-to-b from-neutral-900 via-neutral-900 to-neutral-950 border-2 border-rose-500/60 shadow-lg shadow-rose-950/30 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/40">
+                <Search className="w-4 h-4 stroke-[2.5]" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold text-white leading-tight">
+                  Buscar música para cantar
+                </h2>
+                <p className="text-[11px] text-neutral-300 leading-snug">
+                  Digite a música ou cantor, ou escolha um estilo abaixo
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 h-12 px-3.5 bg-neutral-950 border-2 border-neutral-600 focus-within:border-rose-400 rounded-xl transition-colors">
+              <Search className="w-5 h-5 text-rose-400 shrink-0" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Pesquisar karaokê no YouTube..."
-                className="w-full bg-neutral-900 border border-neutral-800 rounded-xl pl-9 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-rose-500 transition-colors"
+                placeholder="Ex: Evidências, Marília Mendonça..."
+                aria-label="Buscar música ou cantor no YouTube"
+                className="flex-1 min-w-0 bg-transparent border-0 p-0 text-sm font-medium text-white leading-normal placeholder-neutral-400 focus:outline-none"
               />
               {search && !loadingYouTube && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="w-5 h-5 absolute right-3 top-2.5 rounded-full bg-neutral-800 text-neutral-400 hover:text-white text-[10px] flex items-center justify-center cursor-pointer"
+                  className="w-6 h-6 rounded-full bg-neutral-800 text-neutral-200 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Limpar pesquisa"
                   title="Limpar pesquisa"
                 >
                   ✕
                 </button>
               )}
               {loadingYouTube && (
-                <Loader2 className="w-4 h-4 absolute right-3 top-3 text-rose-500 animate-spin" />
+                <Loader2 className="w-5 h-5 text-rose-400 animate-spin shrink-0" />
               )}
             </div>
 
-            {/* Genre filter chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-2.5 no-scrollbar">
-              {genres.map((g) => (
-                <button
-                  key={g}
-                  onClick={() => setSelectedGenre(g)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                    selectedGenre === g
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-                  }`}
-                >
-                  {g}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-0.5">
+                Ou filtre por estilo:
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                {genres.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setSelectedGenre(g)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                      selectedGenre === g
+                        ? 'bg-rose-500 text-white shadow-sm shadow-rose-500/40 border border-rose-400'
+                        : 'bg-neutral-800 text-neutral-100 hover:bg-neutral-700 border border-neutral-600'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
