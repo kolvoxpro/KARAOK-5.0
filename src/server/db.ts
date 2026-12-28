@@ -123,9 +123,21 @@ const INITIAL_QUEUE: QueueItem[] = [];
 
 class Database {
   private data: DatabaseSchema;
+  private recentlyRemovedIds: Map<string, number> = new Map();
 
   constructor() {
     this.data = this.load();
+  }
+
+  public isRecentlyRemoved(id?: string): boolean {
+    if (!id) return false;
+    const removedAt = this.recentlyRemovedIds.get(id);
+    if (!removedAt) return false;
+    if (Date.now() - removedAt > 120000) {
+      this.recentlyRemovedIds.delete(id);
+      return false;
+    }
+    return true;
   }
 
   private load(): DatabaseSchema {
@@ -327,6 +339,9 @@ class Database {
   }
 
   public addToQueue(item: QueueItem): QueueItem {
+    if (this.isRecentlyRemoved(item.id)) {
+      return item;
+    }
     const existingIndex = this.data.queue.findIndex((q) => q.id === item.id);
     if (existingIndex !== -1) {
       const existing = this.data.queue[existingIndex];
@@ -354,6 +369,7 @@ class Database {
   }
 
   public removeFromQueue(id: string) {
+    this.recentlyRemovedIds.set(id, Date.now());
     this.data.queue = this.data.queue.filter((q) => q.id !== id);
     this.data.queue.forEach((q, index) => {
       q.position = index + 1;

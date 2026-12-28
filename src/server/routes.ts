@@ -131,6 +131,9 @@ apiRouter.post('/realtime/publish', (req: Request, res: Response) => {
 
   // Authoritative server persistence for mobile actions
   if (type === 'SONG_QUEUED' && data?.item) {
+    if (db.isRecentlyRemoved(data.item.id)) {
+      return res.json({ success: true, ignored: true, timestamp: Date.now() });
+    }
     const savedItem = db.addToQueue(data.item);
     data.item = savedItem;
   } else if (type === 'REACTION_ADDED' && data?.reaction) {
