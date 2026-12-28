@@ -140,6 +140,78 @@ export default function App() {
   const hasEverStartedRef = useRef<string | null>(null);
   const broadcastPlaybackStateRef = useRef<() => void>(() => {});
   const publicWindowRef = useRef<Window | null>(null);
+  const isPlayingRef = useRef<boolean>(false);
+  const isIntermissionRef = useRef<boolean>(false);
+  const currentQueueItemIdRef = useRef<string | null>(null);
+  const currentViewRef = useRef<typeof currentView>(currentView);
+
+  isPlayingRef.current = isPlaying;
+  isIntermissionRef.current = isIntermission;
+  currentViewRef.current = currentView;
+
+  const mergeQueuePreservingActive = (prev: QueueItem[], incoming: QueueItem[], explicitActiveId?: string | null): QueueItem[] => {
+    if (!Array.isArray(incoming)) return prev;
+    const deduped = incoming.filter(
+      (item, idx, arr) =>
+        item &&
+        item.id &&
+        !recentlyRemovedIdsRef.current.has(item.id) &&
+        arr.findIndex((x) => x.id === item.id) === idx
+    );
+
+    const candidateActiveId =
+      explicitActiveId !== undefined
+        ? explicitActiveId
+        : currentQueueItemIdRef.current;
+    const hasLockedActive =
+      Boolean(candidateActiveId) &&
+      !recentlyRemovedIdsRef.current.has(candidateActiveId!) &&
+      (explicitActiveId !== undefined ||
+        prev.some((q) => q.id === candidateActiveId) ||
+        isPlayingRef.current ||
+        isIntermissionRef.current ||
+        countdownTimerRef.current !== null);
+
+    let normalized = deduped;
+
+    if (hasLockedActive && candidateActiveId) {
+      const existsInIncoming = normalized.some((q) => q.id === candidateActiveId);
+      if (!existsInIncoming) {
+        const prevActive = prev.find((q) => q.id === candidateActiveId);
+        if (prevActive) {
+          normalized = [{ ...prevActive, status: prevActive.status === 'finished' ? 'finished' : 'playing' as const }, ...normalized];
+        }
+      }
+      normalized = normalized.map((q) =>
+        q.id === candidateActiveId
+          ? { ...q, status: 'playing' as const }
+          : q.status === 'playing'
+          ? { ...q, status: 'waiting' as const }
+          : q
+      );
+    } else {
+      // Ensure at most one song carries status === 'playing'
+      let sawPlaying = false;
+      normalized = normalized.map((q) => {
+        if (q.status === 'playing') {
+          if (!sawPlaying) {
+            sawPlaying = true;
+            return q;
+          }
+          return { ...q, status: 'waiting' as const };
+        }
+        return q;
+      });
+    }
+
+    if (
+      prev.length === normalized.length &&
+      normalized.every((item, idx) => prev[idx]?.id === item.id && prev[idx]?.status === item.status)
+    ) {
+      return prev;
+    }
+    return normalized;
+  };
 
   // Command handlers refs for cross-window / monitor guide synchronization
   const skipIntermissionRef = useRef<() => void>(() => {});
@@ -190,7 +262,7 @@ export default function App() {
             const parsed = JSON.parse(cached);
             const hasActiveQueue = Array.isArray(parsed.queue) && parsed.queue.length > 0;
             if (hasActiveQueue && Date.now() - (parsed.timestamp || 0) < 60000) {
-              setQueue(parsed.queue);
+              setQueue((prev) => mergeQueuePreservingActive(prev, parsed.queue));
               if (parsed.isPlaying && parsed.currentTime > 5 && !parsed.isIntermission) {
                 setIsPlaying(true);
                 setPlaybackTime(parsed.currentTime);
@@ -248,7 +320,7 @@ export default function App() {
               cloudSync.setSession(eventRes.sessionCode);
             }
           }
-          if (queueRes) setQueue(queueRes);
+          if (queueRes) setQueue((prev) => mergeQueuePreservingActive(prev, queueRes));
           if (settingsRes) setSettings({ ...settingsRes, autoDjEnabled: false });
           return;
         }
@@ -290,12 +362,13 @@ export default function App() {
         }
         if (songsRes && songsRes.length > 0) setSongs(songsRes);
         if (queueRes) {
-          setQueue(queueRes);
-          // If loaded in public mode (?mode=public), ensure 20s countdown runs before music starts
+          setQueue((prev) => mergeQueuePreservingActive(prev, queueRes));
+          // Do not hijack an active/playing song with a boot countdown
           const isPublicMode = new URLSearchParams(window.location.search).get('mode') === 'public';
-          if (isPublicMode && queueRes.length > 0) {
-            const active = queueRes.find((q: QueueItem) => q.status === 'playing') || queueRes.find((q: QueueItem) => q.status === 'waiting') || queueRes[0];
-            if (active && countdownTimerRef.current === null && !isPlaying && playbackTime <= 2) {
+          if (isPublicMode && queueRes.length > 0 && !isPlayingRef.current && !hasEverStartedRef.current && !isIntermissionRef.current) {
+            const alreadyPlaying = queueRes.some((q: QueueItem) => q.status === 'playing');
+            const active = queueRes.find((q: QueueItem) => q.status === 'waiting') || queueRes[0];
+            if (!alreadyPlaying && active && countdownTimerRef.current === null && playbackTime <= 2) {
               startSongWithCountdown(active, queueRes);
             }
           }
@@ -343,41 +416,55 @@ export default function App() {
           setShowingScore(false);
           setIsPlaying(true);
           setPlaybackTime(0);
+          if (data?.songId) {
+            currentQueueItemIdRef.current = data.songId;
+          }
           if (data?.queue && Array.isArray(data.queue)) {
-            setQueue(data.queue);
+            setQueue((prev) => mergeQueuePreservingActive(prev, data.queue, data.songId || undefined));
           } else if (data?.songId) {
             setQueue((prev) =>
               prev.map((q) =>
                 q.id === data.songId
                   ? { ...q, status: 'playing' }
                   : q.status === 'playing'
-                  ? { ...q, status: 'finished' }
+                  ? { ...q, status: 'waiting' }
                   : q
               )
             );
           }
         } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
-          if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
-          if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
-          if (typeof data.duration === 'number') setDuration(data.duration);
-          if (typeof data.pitchShift === 'number') {
-            setPitchShift(data.pitchShift);
-            audioEngine.setPitchShift(data.pitchShift);
+          if (data.source === 'mobile') return;
+          const incomingId = data.currentQueueItem?.id || data.currentSongId;
+          const activeId = currentQueueItemIdRef.current;
+          const isConflictingIdleSync =
+            Boolean(activeId) &&
+            Boolean(incomingId) &&
+            incomingId !== activeId &&
+            isPlayingRef.current &&
+            !data.isPlaying;
+          if (!isConflictingIdleSync) {
+            if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
+            if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
+            if (typeof data.duration === 'number') setDuration(data.duration);
+            if (typeof data.pitchShift === 'number') {
+              setPitchShift(data.pitchShift);
+              audioEngine.setPitchShift(data.pitchShift);
+            }
+            if (typeof data.volume === 'number') {
+              setVolume(data.volume);
+              audioEngine.setVolume(data.volume);
+            }
+            if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
+            if (!countdownTimerRef.current) {
+              if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+              if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+            }
+            if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
+            if (data.lastScoreData) setLastScoreData(data.lastScoreData);
           }
-          if (typeof data.volume === 'number') {
-            setVolume(data.volume);
-            audioEngine.setVolume(data.volume);
-          }
-          if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
-          if (!countdownTimerRef.current) {
-            if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
-            if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
-          }
-          if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
-          if (data.lastScoreData) setLastScoreData(data.lastScoreData);
           if (Array.isArray(data.queue)) {
-            setQueue(data.queue);
-          } else if (data.currentSongId) {
+            setQueue((prev) => mergeQueuePreservingActive(prev, data.queue));
+          } else if (data.currentSongId && !activeId && !isPlayingRef.current) {
             setQueue((prev) =>
               prev.map((q) =>
                 q.id === data.currentSongId
@@ -391,8 +478,19 @@ export default function App() {
           if (typeof data.crowdAverageScore === 'number') setCrowdAverageScore(data.crowdAverageScore);
           if (data.reactionCounts) setReactionCounts(data.reactionCounts);
         } else if (type === 'REQUEST_PLAYBACK_STATE') {
-          broadcastPlaybackStateRef.current?.();
+          if (currentViewRef.current !== 'mobile') {
+            broadcastPlaybackStateRef.current?.();
+          }
         } else if (type === 'INTERMISSION_STARTED') {
+          if (
+            currentViewRef.current !== 'mobile' &&
+            isPlayingRef.current &&
+            currentQueueItemIdRef.current &&
+            data?.currentSongId &&
+            data.currentSongId !== currentQueueItemIdRef.current
+          ) {
+            return;
+          }
           setIsIntermission(true);
           setIsPlaying(false);
           if (typeof data?.countdown === 'number') setIntermissionCountdown(data.countdown);
@@ -400,7 +498,7 @@ export default function App() {
             setLastScoreData(data.lastScoreData);
             setShowingScore(true);
           }
-          if (data?.currentSongId) {
+          if (data?.currentSongId && !isPlayingRef.current) {
             setQueue((prev) =>
               prev.map((q) =>
                 q.id === data.currentSongId
@@ -412,9 +510,18 @@ export default function App() {
             );
           }
         } else if (type === 'INTERMISSION_TICK') {
+          if (
+            currentViewRef.current !== 'mobile' &&
+            isPlayingRef.current &&
+            currentQueueItemIdRef.current &&
+            data?.currentSongId &&
+            data.currentSongId !== currentQueueItemIdRef.current
+          ) {
+            return;
+          }
           setIsIntermission(true);
           if (typeof data?.countdown === 'number') setIntermissionCountdown(data.countdown);
-          if (data?.currentSongId) {
+          if (data?.currentSongId && !isPlayingRef.current) {
             setQueue((prev) =>
               prev.map((q) =>
                 q.id === data.currentSongId
@@ -433,8 +540,8 @@ export default function App() {
         } else if (type === 'REACTIONS_RESET') {
           setReactionCounts(data.counts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
           setReactions([]);
-        } else if (type === 'QUEUE_UPDATED') {
-          setQueue(data);
+        } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
+          setQueue((prev) => mergeQueuePreservingActive(prev, data));
         } else if (type === 'SONG_QUEUED' && data?.item) {
           const item = data.item;
           if (recentlyRemovedIdsRef.current.has(item.id)) return;
@@ -442,14 +549,17 @@ export default function App() {
             if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
               return prev;
             }
-            const next = [...prev, item];
-            const activePlaying = next.find((q) => q.status === 'playing');
-            if (!activePlaying && !isPlaying && countdownTimerRef.current === null) {
-              setTimeout(() => {
-                startSongWithCountdown(item, next);
-              }, 120);
-            }
-            return next;
+            const stageBusy =
+              prev.length > 0 ||
+              isPlayingRef.current ||
+              isIntermissionRef.current ||
+              Boolean(currentQueueItemIdRef.current) ||
+              countdownTimerRef.current !== null;
+            const safeItem: QueueItem = {
+              ...item,
+              status: stageBusy ? 'waiting' : (item.status || 'waiting')
+            };
+            return [...prev, safeItem];
           });
         } else if (type === 'SCORE_RECORDED') {
           setScores((prev) => [data, ...prev]);
@@ -502,7 +612,9 @@ export default function App() {
       } else if (e.key === 'karaoke50_offline_queue' && e.newValue) {
         try {
           const parsedQ = JSON.parse(e.newValue);
-          setQueue(parsedQ);
+          if (Array.isArray(parsedQ)) {
+            setQueue((prev) => mergeQueuePreservingActive(prev, parsedQ));
+          }
         } catch {}
       } else if (e.key === 'karaoke50_playback_sync' && e.newValue) {
         try {
@@ -513,7 +625,7 @@ export default function App() {
             if (typeof p.intermissionCountdown === 'number') setIntermissionCountdown(p.intermissionCountdown);
             if (typeof p.showingScore === 'boolean') setShowingScore(p.showingScore);
             if (typeof p.currentTime === 'number') setPlaybackTime(p.currentTime);
-            if (Array.isArray(p.queue)) setQueue(p.queue);
+            if (Array.isArray(p.queue)) setQueue((prev) => mergeQueuePreservingActive(prev, p.queue));
           }
         } catch {}
       } else if (e.key === 'karaoke50_public_screen_active') {
@@ -541,15 +653,22 @@ export default function App() {
           } else if (payload.type === 'REACTIONS_RESET') {
             setReactionCounts(payload.data.counts || { fire: 0, applause: 0, heart: 0, laugh: 0, mic: 0, star: 0, rocket: 0, total: 0 });
             setReactions([]);
-          } else if (payload.type === 'QUEUE_UPDATED') {
-            setQueue(payload.data);
+          } else if (payload.type === 'QUEUE_UPDATED' && Array.isArray(payload.data)) {
+            setQueue((prev) => mergeQueuePreservingActive(prev, payload.data));
           } else if (payload.type === 'SONG_QUEUED' && payload.data?.item) {
             const item = payload.data.item;
+            if (recentlyRemovedIdsRef.current.has(item.id)) return;
             setQueue((prev) => {
               if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
                 return prev;
               }
-              return [...prev, item];
+              const stageBusy =
+                prev.length > 0 ||
+                isPlayingRef.current ||
+                isIntermissionRef.current ||
+                Boolean(currentQueueItemIdRef.current) ||
+                countdownTimerRef.current !== null;
+              return [...prev, { ...item, status: stageBusy ? 'waiting' : (item.status || 'waiting') }];
             });
           } else if (payload.type === 'SCORE_RECORDED') {
             setScores((prev) => [payload.data, ...prev]);
@@ -570,20 +689,7 @@ export default function App() {
           api.getQueue()
         ]);
         if (qRes && Array.isArray(qRes)) {
-          setQueue((prevQueue) => {
-            // Authoritative server queue: never auto-re-add removed/finished songs
-            const uniqueIncoming = qRes.filter(
-              (item, idx, arr) =>
-                !recentlyRemovedIdsRef.current.has(item.id) &&
-                arr.findIndex((x) => x.id === item.id) === idx
-            );
-            if (prevQueue.length !== uniqueIncoming.length) return uniqueIncoming;
-            const hasDiff = uniqueIncoming.some((item, idx) => {
-              const prev = prevQueue[idx];
-              return !prev || prev.id !== item.id || prev.status !== item.status;
-            });
-            return hasDiff ? uniqueIncoming : prevQueue;
-          });
+          setQueue((prevQueue) => mergeQueuePreservingActive(prevQueue, qRes));
         }
         // Pontuação acumula de forma contínua sem diminuir e sem sumir (máximo 200 pts)
         if (crowdRes) {
@@ -651,41 +757,55 @@ export default function App() {
         setShowingScore(false);
         setIsPlaying(true);
         setPlaybackTime(0);
+        if (data?.songId) {
+          currentQueueItemIdRef.current = data.songId;
+        }
         if (data?.queue && Array.isArray(data.queue)) {
-          setQueue(data.queue);
+          setQueue((prev) => mergeQueuePreservingActive(prev, data.queue, data.songId || undefined));
         } else if (data?.songId) {
           setQueue((prev) =>
             prev.map((q) =>
               q.id === data.songId
                 ? { ...q, status: 'playing' }
                 : q.status === 'playing'
-                ? { ...q, status: 'finished' }
+                ? { ...q, status: 'waiting' }
                 : q
             )
           );
         }
       } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
-        if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
-        if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
-        if (typeof data.duration === 'number') setDuration(data.duration);
-        if (typeof data.pitchShift === 'number') {
-          setPitchShift(data.pitchShift);
-          audioEngine.setPitchShift(data.pitchShift);
+        if (!isRemote || data.source === 'mobile') return;
+        const incomingId = data.currentQueueItem?.id || data.currentSongId;
+        const activeId = currentQueueItemIdRef.current;
+        const isConflictingIdleSync =
+          Boolean(activeId) &&
+          Boolean(incomingId) &&
+          incomingId !== activeId &&
+          isPlayingRef.current &&
+          !data.isPlaying;
+        if (!isConflictingIdleSync) {
+          if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying);
+          if (typeof data.currentTime === 'number') setPlaybackTime(data.currentTime);
+          if (typeof data.duration === 'number') setDuration(data.duration);
+          if (typeof data.pitchShift === 'number') {
+            setPitchShift(data.pitchShift);
+            audioEngine.setPitchShift(data.pitchShift);
+          }
+          if (typeof data.volume === 'number') {
+            setVolume(data.volume);
+            audioEngine.setVolume(data.volume);
+          }
+          if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
+          if (!countdownTimerRef.current) {
+            if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
+            if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
+          }
+          if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
+          if (data.lastScoreData) setLastScoreData(data.lastScoreData);
         }
-        if (typeof data.volume === 'number') {
-          setVolume(data.volume);
-          audioEngine.setVolume(data.volume);
-        }
-        if (typeof data.isMuted === 'boolean') setIsMuted(data.isMuted);
-        if (!countdownTimerRef.current) {
-          if (typeof data.isIntermission === 'boolean') setIsIntermission(data.isIntermission);
-          if (typeof data.intermissionCountdown === 'number') setIntermissionCountdown(data.intermissionCountdown);
-        }
-        if (typeof data.showingScore === 'boolean') setShowingScore(data.showingScore);
-        if (data.lastScoreData) setLastScoreData(data.lastScoreData);
         if (Array.isArray(data.queue)) {
-          setQueue(data.queue);
-        } else if (data.currentSongId) {
+          setQueue((prev) => mergeQueuePreservingActive(prev, data.queue));
+        } else if (data.currentSongId && !activeId && !isPlayingRef.current) {
           setQueue((prev) =>
             prev.map((q) =>
               q.id === data.currentSongId
@@ -699,7 +819,9 @@ export default function App() {
         if (typeof data.crowdAverageScore === 'number') setCrowdAverageScore(data.crowdAverageScore);
         if (data.reactionCounts) setReactionCounts(data.reactionCounts);
       } else if (type === 'REQUEST_PLAYBACK_STATE') {
-        broadcastPlaybackStateRef.current?.();
+        if (currentViewRef.current !== 'mobile') {
+          broadcastPlaybackStateRef.current?.();
+        }
       } else if (type === 'PITCH_CHANGED' && typeof data?.pitchShift === 'number') {
         setPitchShift(data.pitchShift);
         audioEngine.setPitchShift(data.pitchShift);
@@ -718,40 +840,48 @@ export default function App() {
           if (prev.some((q) => q.id === item.id || (q.songId === item.songId && (q.singerName || '').toLowerCase() === (item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
             return prev;
           }
-          const next = [...prev, item];
-          setTimeout(() => {
-            cloudSync.publish('QUEUE_UPDATED', next);
-          }, 50);
-
-          // If no song is currently playing or in countdown, start countdown for this song immediately!
-          const activePlaying = next.find((q) => q.status === 'playing');
-          if (!activePlaying && !isPlaying && countdownTimerRef.current === null) {
-            setTimeout(() => {
-              startSongWithCountdown(item, next);
-            }, 120);
-          }
-
-          return next;
+          const stageBusy =
+            prev.length > 0 ||
+            isPlayingRef.current ||
+            isIntermissionRef.current ||
+            Boolean(currentQueueItemIdRef.current) ||
+            countdownTimerRef.current !== null;
+          const safeItem: QueueItem = {
+            ...item,
+            status: stageBusy ? 'waiting' : (item.status || 'waiting')
+          };
+          return [...prev, safeItem];
         });
-        // Immediately persist to local server so 600ms polling never wipes it out!
-        api.addToQueue(item.songId, item.singerName, item.pitchShift || 0, 'mobile', {
-          id: item.id,
-          youtubeId: item.youtubeId,
-          songTitle: item.songTitle,
-          artist: item.artist,
-          genre: item.genre,
-          duration: item.duration,
-          thumbnail: item.thumbnail
-        }).catch(() => {});
+        // Only the operator tab mirrors remote cloud additions into its local server DB (deduplicated)
+        if (isRemote && currentViewRef.current === 'operator') {
+          api.addToQueue(item.songId, item.singerName, item.pitchShift || 0, 'mobile', {
+            id: item.id,
+            youtubeId: item.youtubeId,
+            songTitle: item.songTitle,
+            artist: item.artist,
+            genre: item.genre,
+            duration: item.duration,
+            thumbnail: item.thumbnail
+          }).catch(() => {});
+        }
       } else if (type === 'QUEUE_UPDATED' && Array.isArray(data)) {
-        setQueue(data);
+        setQueue((prev) => mergeQueuePreservingActive(prev, data));
       } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+        if (
+          currentViewRef.current !== 'mobile' &&
+          isPlayingRef.current &&
+          currentQueueItemIdRef.current &&
+          data?.currentSongId &&
+          data.currentSongId !== currentQueueItemIdRef.current
+        ) {
+          return;
+        }
         if (!countdownTimerRef.current) {
           setIsIntermission(true);
           if (typeof data?.countdown === 'number') {
             setIntermissionCountdown(data.countdown);
           }
-          if (data?.currentSongId) {
+          if (data?.currentSongId && !isPlayingRef.current) {
             setQueue((prev) => {
               if (prev.some((q) => q.id === data.currentSongId && q.status === 'playing')) return prev;
               return prev.map((q) =>
@@ -858,6 +988,7 @@ export default function App() {
 
   // Current playing item in queue
   const currentQueueItem = queue.find((q) => q.status === 'playing') || (queue.length > 0 ? queue[0] : null);
+  currentQueueItemIdRef.current = currentQueueItem?.id || null;
   const nextQueueItems = queue.filter((q) => q.id !== currentQueueItem?.id && q.status !== 'finished');
 
   // Update duration whenever active queue item changes
@@ -909,8 +1040,10 @@ export default function App() {
     queue: QueueItem[];
     currentQueueItem?: QueueItem | null;
   }>) => {
+    if (currentViewRef.current === 'mobile') return;
     const activeQueueItem = customState?.currentQueueItem !== undefined ? customState.currentQueueItem : currentQueueItem;
     const stateData = {
+      source: currentViewRef.current,
       isPlaying: customState?.isPlaying !== undefined ? customState.isPlaying : isPlaying,
       currentTime: customState?.currentTime !== undefined ? customState.currentTime : playbackTime,
       currentSongId: customState?.currentSongId || activeQueueItem?.id,
@@ -956,6 +1089,7 @@ export default function App() {
     }
 
     const baseQueue = currentQueueState || queue;
+    currentQueueItemIdRef.current = targetItem.id;
     const updatedQueue = baseQueue.map((item) =>
       item.id === targetItem.id
         ? { ...item, status: 'playing' as const }
@@ -1171,6 +1305,7 @@ export default function App() {
       // Identify next song in the queue
       recentlyRemovedIdsRef.current.add(currentQueueItem.id);
       const remainingQueue = queue.filter((q) => q.id !== currentQueueItem.id);
+      currentQueueItemIdRef.current = remainingQueue[0]?.id || null;
 
       // Remove the finished song immediately from queue
       api.removeFromQueue(currentQueueItem.id);
@@ -1239,6 +1374,7 @@ export default function App() {
 
     if (queue.length > 0) {
       const nextSingerItem = queue.find((q) => q.status === 'playing') || queue.find((q) => q.status !== 'finished') || queue[0];
+      currentQueueItemIdRef.current = nextSingerItem.id;
       api.updateQueueItem(nextSingerItem.id, { status: 'playing' });
       const updatedQueue = queue.map((item) =>
         item.id === nextSingerItem.id ? { ...item, status: 'playing' as const } : item
@@ -1400,18 +1536,34 @@ export default function App() {
       duration: song.duration,
       thumbnail: song.thumbnail
     });
+    const stageBusy =
+      queue.length > 0 ||
+      isPlayingRef.current ||
+      isIntermissionRef.current ||
+      Boolean(currentQueueItemIdRef.current) ||
+      countdownTimerRef.current !== null;
+    const safeItem: QueueItem = {
+      ...item,
+      status: stageBusy ? 'waiting' : (item.status || 'waiting')
+    };
     setQueue((prev) => {
-      const nextQ = [...prev, item];
-      if (syncChannel) {
-        syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: nextQ });
-      }
-      cloudSync.publish('QUEUE_UPDATED', nextQ);
-      return nextQ;
+      if (prev.some((q) => q.id === safeItem.id)) return prev;
+      const busyNow =
+        prev.length > 0 ||
+        isPlayingRef.current ||
+        isIntermissionRef.current ||
+        Boolean(currentQueueItemIdRef.current) ||
+        countdownTimerRef.current !== null;
+      return [...prev, { ...safeItem, status: busyNow ? 'waiting' : (safeItem.status || 'waiting') }];
     });
+    cloudSync.publish('SONG_QUEUED', { item: safeItem });
   };
 
   const handleRemoveFromQueue = async (id: string) => {
     recentlyRemovedIdsRef.current.add(id);
+    if (currentQueueItemIdRef.current === id) {
+      currentQueueItemIdRef.current = null;
+    }
     const updated = await api.removeFromQueue(id);
     setQueue(updated);
     if (syncChannel) {
@@ -1591,11 +1743,7 @@ export default function App() {
         onBackToLanding={() => setCurrentView('landing')}
         onSongAdded={async () => {
           const q = await api.getQueue();
-          setQueue(q);
-          if (syncChannel) {
-            syncChannel.postMessage({ type: 'QUEUE_UPDATED', data: q });
-          }
-          cloudSync.publish('QUEUE_UPDATED', q);
+          setQueue((prev) => mergeQueuePreservingActive(prev, q));
         }}
       />
     );

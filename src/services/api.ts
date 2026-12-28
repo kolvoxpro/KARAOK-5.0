@@ -260,6 +260,7 @@ export const api = {
       source: 'YouTube' as const
     };
     const currentQueue = getOfflineStorage<QueueItem[]>(OFFLINE_KEY_QUEUE, []);
+    const hasActiveSong = currentQueue.some((q) => q.status !== 'finished');
     const newItem: QueueItem = {
       id: `q-offline-${Date.now()}`,
       songId: song.id,
@@ -271,7 +272,7 @@ export const api = {
       pitchShift,
       youtubeId: extra?.youtubeId || (song as any).youtubeId,
       thumbnail: extra?.thumbnail || (song as any).thumbnail,
-      status: currentQueue.length === 0 ? 'playing' : 'waiting',
+      status: hasActiveSong ? 'waiting' : 'playing',
       position: currentQueue.length + 1,
       addedAt: new Date().toISOString(),
       addedBy,

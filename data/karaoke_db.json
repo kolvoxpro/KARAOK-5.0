@@ -35,6 +35,67 @@
   ],
   "songs": [
     {
+      "id": "yt-test-3",
+      "title": "Song C",
+      "artist": "Art C",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "dQw4w9WgXcQ",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-test-2",
+      "title": "Song B",
+      "artist": "Art B",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "dQw4w9WgXcQ",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-oPEsF8Rj0w8",
+      "title": "Tempo Perdido TESTE",
+      "artist": "Legião Urbana",
+      "genre": "Rock",
+      "duration": 300,
+      "durationFormatted": "5:00",
+      "youtubeId": "oPEsF8Rj0w8",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-qbCUViw6-5I",
+      "title": "Cheia de Manias TESTE",
+      "artist": "Raça Negra",
+      "genre": "Pop",
+      "duration": 240,
+      "durationFormatted": "4:00",
+      "youtubeId": "qbCUViw6-5I",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
+      "id": "yt-SHT33jxUHsE",
+      "title": "Boate Azul",
+      "artist": "Bruno & Marrone",
+      "genre": "Pop",
+      "duration": 212,
+      "durationFormatted": "3:32",
+      "youtubeId": "SHT33jxUHsE",
+      "thumbnail": "https://i.ytimg.com/vi/SHT33jxUHsE/hqdefault.jpg",
+      "source": "YouTube",
+      "lyricsSnippet": "Faixa oficial do YouTube com vídeo e playback",
+      "lyrics": []
+    },
+    {
       "id": "yt-k9OCGQl5HMI",
       "title": "Bruno Mars",
       "artist": "Risk It All",
@@ -1212,7 +1273,121 @@
       ]
     }
   ],
-  "queue": [],
+  "queue": [
+    {
+      "id": "q-mob-1798488360455-ize",
+      "songId": "yt-SHT33jxUHsE",
+      "songTitle": "Boate Azul",
+      "artist": "Bruno & Marrone",
+      "genre": "Pop",
+      "duration": 212,
+      "singerName": "Lulu",
+      "pitchShift": 0,
+      "youtubeId": "SHT33jxUHsE",
+      "thumbnail": "https://i.ytimg.com/vi/SHT33jxUHsE/hqdefault.jpg",
+      "status": "playing",
+      "position": 1,
+      "addedAt": "2026-12-28T20:06:01.286Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 0
+    },
+    {
+      "id": "test-song-a",
+      "songId": "yt-tfhwXKd1W_o",
+      "songTitle": "Evidências",
+      "artist": "Chitãozinho & Xororó",
+      "genre": "Sertanejo",
+      "duration": 279,
+      "singerName": "Cantor A",
+      "pitchShift": 0,
+      "youtubeId": "tfhwXKd1W_o",
+      "status": "waiting",
+      "position": 2,
+      "addedAt": "2026-12-28T20:06:56.702Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 4
+    },
+    {
+      "id": "test-song-b",
+      "songId": "yt-qbCUViw6-5I",
+      "songTitle": "Cheia de Manias TESTE",
+      "artist": "Raça Negra",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Cantor B",
+      "pitchShift": 0,
+      "youtubeId": "qbCUViw6-5I",
+      "status": "waiting",
+      "position": 3,
+      "addedAt": "2026-12-28T20:06:56.722Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 8
+    },
+    {
+      "id": "test-song-c",
+      "songId": "yt-oPEsF8Rj0w8",
+      "songTitle": "Tempo Perdido TESTE",
+      "artist": "Legião Urbana",
+      "genre": "Rock",
+      "duration": 300,
+      "singerName": "Cantor C",
+      "pitchShift": 0,
+      "youtubeId": "oPEsF8Rj0w8",
+      "status": "waiting",
+      "position": 4,
+      "addedAt": "2026-12-28T20:06:56.727Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 12
+    },
+    {
+      "id": "q-test-active-1798488786626",
+      "songId": "yt-test-1",
+      "songTitle": "Evidências",
+      "artist": "Chitãozinho",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Singer A",
+      "pitchShift": 0,
+      "youtubeId": "dQw4w9WgXcQ",
+      "status": "waiting",
+      "position": 5,
+      "addedAt": "2026-12-28T20:13:06.788Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 16
+    },
+    {
+      "id": "q-test-mob-1798488786626",
+      "songId": "yt-test-2",
+      "songTitle": "Song B",
+      "artist": "Art B",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Singer B",
+      "pitchShift": 0,
+      "youtubeId": "dQw4w9WgXcQ",
+      "status": "waiting",
+      "position": 6,
+      "addedAt": "2026-12-28T20:13:06.807Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 20
+    },
+    {
+      "id": "q-test-spoof-1798488786626",
+      "songId": "yt-test-3",
+      "songTitle": "Song C",
+      "artist": "Art C",
+      "genre": "Pop",
+      "duration": 240,
+      "singerName": "Singer C",
+      "pitchShift": 0,
+      "youtubeId": "dQw4w9WgXcQ",
+      "status": "waiting",
+      "position": 7,
+      "addedAt": "2026-12-28T20:13:06.814Z",
+      "addedBy": "mobile",
+      "estimatedWaitMinutes": 24
+    }
+  ],
   "reactions": [],
   "reactionCounts": {
     "fire": 0,
@@ -1743,6 +1918,150 @@
   ],
   "logs": [
     {
+      "id": "log-1798488786814-llj0",
+      "timestamp": "2026-12-28T20:13:06.814Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Song C para Singer C"
+    },
+    {
+      "id": "log-1798488786813-poft",
+      "timestamp": "2026-12-28T20:13:06.813Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Song C - Art C"
+    },
+    {
+      "id": "log-1798488786807-ruol",
+      "timestamp": "2026-12-28T20:13:06.807Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Song B para Singer B"
+    },
+    {
+      "id": "log-1798488786788-cyj7",
+      "timestamp": "2026-12-28T20:13:06.788Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Singer A"
+    },
+    {
+      "id": "log-1798488786688-inxv",
+      "timestamp": "2026-12-28T20:13:06.688Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-test-spoof-1798488786626"
+    },
+    {
+      "id": "log-1798488786681-5l1k",
+      "timestamp": "2026-12-28T20:13:06.681Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-test-mob-1798488786626"
+    },
+    {
+      "id": "log-1798488786678-kzq1",
+      "timestamp": "2026-12-28T20:13:06.678Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: q-test-active-1798488786626"
+    },
+    {
+      "id": "log-1798488786670-gj0x",
+      "timestamp": "2026-12-28T20:13:06.670Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Song C para Singer C"
+    },
+    {
+      "id": "log-1798488786664-3zw0",
+      "timestamp": "2026-12-28T20:13:06.664Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Song B para Singer B"
+    },
+    {
+      "id": "log-1798488786663-va5f",
+      "timestamp": "2026-12-28T20:13:06.663Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Song B - Art B"
+    },
+    {
+      "id": "log-1798488786647-90oi",
+      "timestamp": "2026-12-28T20:13:06.647Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Singer A"
+    },
+    {
+      "id": "log-1798488416727-ghmg",
+      "timestamp": "2026-12-28T20:06:56.727Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Tempo Perdido TESTE para Cantor C"
+    },
+    {
+      "id": "log-1798488416726-wm5o",
+      "timestamp": "2026-12-28T20:06:56.726Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Tempo Perdido TESTE - Legião Urbana"
+    },
+    {
+      "id": "log-1798488416722-u5df",
+      "timestamp": "2026-12-28T20:06:56.722Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Cheia de Manias TESTE para Cantor B"
+    },
+    {
+      "id": "log-1798488416702-fief",
+      "timestamp": "2026-12-28T20:06:56.702Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Cantor A"
+    },
+    {
+      "id": "log-1798488416602-2hon",
+      "timestamp": "2026-12-28T20:06:56.602Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: test-song-c"
+    },
+    {
+      "id": "log-1798488416598-knf5",
+      "timestamp": "2026-12-28T20:06:56.598Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: test-song-b"
+    },
+    {
+      "id": "log-1798488416593-o2ub",
+      "timestamp": "2026-12-28T20:06:56.593Z",
+      "action": "QUEUE_REMOVE",
+      "details": "Item removido da fila: test-song-a"
+    },
+    {
+      "id": "log-1798488416575-4f7v",
+      "timestamp": "2026-12-28T20:06:56.575Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Tempo Perdido TESTE para Cantor C"
+    },
+    {
+      "id": "log-1798488416569-rpzg",
+      "timestamp": "2026-12-28T20:06:56.569Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Cheia de Manias TESTE para Cantor B"
+    },
+    {
+      "id": "log-1798488416568-gz04",
+      "timestamp": "2026-12-28T20:06:56.568Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Cheia de Manias TESTE - Raça Negra"
+    },
+    {
+      "id": "log-1798488416562-nd3u",
+      "timestamp": "2026-12-28T20:06:56.562Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Evidências para Cantor A"
+    },
+    {
+      "id": "log-1798488361287-kvs4",
+      "timestamp": "2026-12-28T20:06:01.287Z",
+      "action": "QUEUE_ADD",
+      "details": "Adicionado à fila: Boate Azul para Lulu"
+    },
+    {
+      "id": "log-1798488361286-ot75",
+      "timestamp": "2026-12-28T20:06:01.286Z",
+      "action": "SONG_ADDED",
+      "details": "Nova música no acervo: Boate Azul - Bruno & Marrone"
+    },
+    {
       "id": "log-1797687547376-pznz",
       "timestamp": "2026-12-19T13:39:07.376Z",
       "action": "QUEUE_REMOVE",
@@ -2197,150 +2516,6 @@
       "timestamp": "2026-10-07T21:45:21.931Z",
       "action": "QUEUE_ADD",
       "details": "Adicionado à fila: Hootie Frutti para Sophia"
-    },
-    {
-      "id": "log-1791408807061-w0vs",
-      "timestamp": "2026-10-07T21:33:27.061Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791245165447-n0l"
-    },
-    {
-      "id": "log-1791408805588-1b8g",
-      "timestamp": "2026-10-07T21:33:25.588Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791408427987-6q4"
-    },
-    {
-      "id": "log-1791408805548-atbw",
-      "timestamp": "2026-10-07T21:33:25.548Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791408427987-6q4"
-    },
-    {
-      "id": "log-1791408427987-xogr",
-      "timestamp": "2026-10-07T21:27:07.987Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Evidências para Marcos Mesa 5"
-    },
-    {
-      "id": "log-1791408427987-yawa",
-      "timestamp": "2026-10-07T21:27:07.987Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Evidências - Chitãozinho & Xororó"
-    },
-    {
-      "id": "log-1791246364457-xfbb",
-      "timestamp": "2026-10-06T00:26:04.457Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791244965074-nh4"
-    },
-    {
-      "id": "log-1791246359100-6k36",
-      "timestamp": "2026-10-06T00:25:59.100Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 87 para Papai (O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure)"
-    },
-    {
-      "id": "log-1791245165447-99xq",
-      "timestamp": "2026-10-06T00:06:05.447Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Súplica Cearense - O Rappa para Lila"
-    },
-    {
-      "id": "log-1791245165446-j6j3",
-      "timestamp": "2026-10-06T00:06:05.446Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Súplica Cearense - O Rappa - Karaokê"
-    },
-    {
-      "id": "log-1791244965074-5xox",
-      "timestamp": "2026-10-06T00:02:45.074Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure para Papai"
-    },
-    {
-      "id": "log-1791244965073-8i66",
-      "timestamp": "2026-10-06T00:02:45.073Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: O Que Sobrou Do Céu - Som Original - Karaoke Instrumental Letra - ObsKure - O Rappa"
-    },
-    {
-      "id": "log-1791244224953-5h72",
-      "timestamp": "2026-10-05T23:50:24.953Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791243750648-pdq"
-    },
-    {
-      "id": "log-1791244219592-1y2i",
-      "timestamp": "2026-10-05T23:50:19.592Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 89 para Even (O Rappa)"
-    },
-    {
-      "id": "log-1791243750649-9zrv",
-      "timestamp": "2026-10-05T23:42:30.649Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: O Rappa para Even"
-    },
-    {
-      "id": "log-1791243750648-7ejs",
-      "timestamp": "2026-10-05T23:42:30.648Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: O Rappa - ANJOS (PRA QUEM TEM FÉ)"
-    },
-    {
-      "id": "log-1791243547631-x9j5",
-      "timestamp": "2026-10-05T23:39:07.631Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791243381069-d58"
-    },
-    {
-      "id": "log-1791243542273-hxoi",
-      "timestamp": "2026-10-05T23:39:02.273Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 92 para atiniuo (Without Me)"
-    },
-    {
-      "id": "log-1791243381069-oxuz",
-      "timestamp": "2026-10-05T23:36:21.069Z",
-      "action": "QUEUE_ADD",
-      "details": "Adicionado à fila: Without Me para atiniuo"
-    },
-    {
-      "id": "log-1791243381069-eh8n",
-      "timestamp": "2026-10-05T23:36:21.069Z",
-      "action": "SONG_ADDED",
-      "details": "Nova música no acervo: Without Me - Eminem"
-    },
-    {
-      "id": "log-1791139479461-blr7",
-      "timestamp": "2026-10-04T18:44:39.461Z",
-      "action": "SETTINGS_UPDATED",
-      "details": "Configurações do sistema atualizadas"
-    },
-    {
-      "id": "log-1791137039210-v65y",
-      "timestamp": "2026-10-04T18:03:59.210Z",
-      "action": "SETTINGS_UPDATED",
-      "details": "Configurações do sistema atualizadas"
-    },
-    {
-      "id": "log-1791136434784-7cvv",
-      "timestamp": "2026-10-04T17:53:54.784Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791136314640-zjl"
-    },
-    {
-      "id": "log-1791136429432-4uje",
-      "timestamp": "2026-10-04T17:53:49.432Z",
-      "action": "SCORE_RECORDED",
-      "details": "Nota registrada: 92 para ADRIANO JOSE DA SILVA (Tarde de Outubro)"
-    },
-    {
-      "id": "log-1791136327126-kogk",
-      "timestamp": "2026-10-04T17:52:07.126Z",
-      "action": "QUEUE_REMOVE",
-      "details": "Item removido da fila: q-1791136284480-n3y"
     }
   ]
 }

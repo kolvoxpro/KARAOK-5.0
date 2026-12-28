@@ -343,10 +343,20 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
           if (prev.some((q) => q.id === data.item.id || (q.songId === data.item.songId && (q.singerName || '').toLowerCase() === (data.item.singerName || '').toLowerCase() && q.status !== 'finished'))) {
             return prev;
           }
-          return [...prev, data.item];
+          const hasActive = prev.some((q) => q.status !== 'finished');
+          const safeItem = hasActive ? { ...data.item, status: 'waiting' as const } : data.item;
+          return [...prev, safeItem];
         });
       } else if (type === 'SONG_STARTED' && data) {
-        setLiveQueue((prev) => prev.map((q) => q.id === data.songId ? { ...q, status: 'playing' } : q));
+        setLiveQueue((prev) =>
+          prev.map((q) =>
+            q.id === data.songId
+              ? { ...q, status: 'playing' }
+              : q.status === 'playing'
+              ? { ...q, status: 'waiting' }
+              : q
+          )
+        );
         setCrowdLiveScore({ totalVotes: 0, averageScore: 0 });
         setMobileIntermission({ active: false, countdown: 0 });
       } else if (type === 'CROWD_VOTE_ADDED' && data) {
@@ -473,7 +483,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         pitchShift,
         youtubeId: modalSong.youtubeId,
         thumbnail: modalSong.thumbnail,
-        status: liveQueue.length === 0 ? 'playing' : 'waiting',
+        status: 'waiting',
         position: liveQueue.length + 1,
         addedAt: new Date().toISOString(),
         addedBy: 'mobile',
@@ -509,23 +519,25 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
         console.warn('Backend addToQueue notice:', err);
       }
 
-      // 3. Publish immediately to cloud relay so Operator Dashboard sees it instantly (<100ms)
-      cloudSync.publish('SONG_QUEUED', { item: authoritativeItem });
+      // Guarantee a mobile submission never carries status='playing' if anything is already queued
+      const hasActiveLocal = liveQueue.some((q) => q.status !== 'finished');
+      const safeAuthoritativeItem: QueueItem = hasActiveLocal
+        ? { ...authoritativeItem, status: 'waiting' }
+        : authoritativeItem;
+
+      // 3. Publish once to cloud relay (already notifies local, BroadcastChannel, server DB, MQTT)
+      cloudSync.publish('SONG_QUEUED', { item: safeAuthoritativeItem });
 
       // 4. Update mobile local queue state (deduplicated)
       setLiveQueue((prev) => {
-        if (prev.some((q) => q.id === authoritativeItem.id || (q.songId === authoritativeItem.songId && (q.singerName || '').toLowerCase() === (authoritativeItem.singerName || '').toLowerCase() && q.status !== 'finished'))) {
+        if (prev.some((q) => q.id === safeAuthoritativeItem.id || (q.songId === safeAuthoritativeItem.songId && (q.singerName || '').toLowerCase() === (safeAuthoritativeItem.singerName || '').toLowerCase() && q.status !== 'finished'))) {
           return prev;
         }
-        return [...prev, authoritativeItem];
+        const safeItem = prev.some((q) => q.status !== 'finished')
+          ? { ...safeAuthoritativeItem, status: 'waiting' as const }
+          : safeAuthoritativeItem;
+        return [...prev, safeItem];
       });
-
-      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-        try {
-          const ch = new BroadcastChannel('karaoke50_channel');
-          ch.postMessage({ type: 'SONG_QUEUED', data: { item: authoritativeItem } });
-        } catch {}
-      }
 
       onSongAdded();
 

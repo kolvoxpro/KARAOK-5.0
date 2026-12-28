@@ -624,10 +624,12 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           setCrowdVotes({ totalVotes: 0, averageScore: 0 });
           seenVoteIdsRef.current.clear();
           latestCrowdScoreRef.current = 0;
-          setLocalIntermission(false);
-          setLocalIsPlaying(true);
-          setLocalPlaybackTime(0);
-          if (data?.songTitle && data?.singerName) {
+          if (type === 'SONG_STARTED') {
+            setLocalIntermission(false);
+            setLocalIsPlaying(true);
+            setLocalPlaybackTime(0);
+          }
+          if (type === 'SONG_STARTED' && data?.songTitle && data?.singerName) {
             setLocalItem({
               id: data.songId || 'curr',
               songId: data.songId || 'curr',
@@ -645,6 +647,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             });
           }
         } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+          if (
+            localIsPlayingRef.current &&
+            activeItemRef.current?.id &&
+            data?.currentSongId &&
+            data.currentSongId !== activeItemRef.current.id
+          ) {
+            return;
+          }
           lastExternalTickRef.current = Date.now();
           setLocalIntermission(true);
           setLocalIsPlaying(false);
@@ -663,7 +673,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           setLocalIntermission(false);
           setLocalCountdown(0);
         } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
-          const incomingSongId = data.currentQueueItem?.id || data.currentSongId || activeItemRef.current?.id;
+          if (data.source === 'mobile') return;
+          const currentId = activeItemRef.current?.id;
+          const incomingSongId = data.currentQueueItem?.id || data.currentSongId || currentId;
+          const isConflictingSong = Boolean(currentId && incomingSongId && incomingSongId !== currentId);
+          if (isConflictingSong && localIsPlayingRef.current && !data.isPlaying) {
+            return;
+          }
           const alreadyStarted = !!incomingSongId && countdownFinishedSongIdRef.current === incomingSongId;
           if (typeof data.isIntermission === 'boolean' && !(alreadyStarted && data.isIntermission)) {
             setLocalIntermission((prev) => (prev === data.isIntermission ? prev : data.isIntermission));
@@ -687,10 +703,21 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             setLocalPitchShift((prev) => (prev === data.pitchShift ? prev : data.pitchShift));
           }
           if (data.currentQueueItem) {
-            setLocalItem((prev) => (prev?.id === data.currentQueueItem.id ? prev : data.currentQueueItem));
+            const currentStillInQueue = currentId && Array.isArray(data.queue) && data.queue.some((q: any) => q.id === currentId);
+            const canSwitchItem =
+              !currentId ||
+              data.currentQueueItem.id === currentId ||
+              !currentStillInQueue ||
+              (data.isPlaying === true && data.currentQueueItem.status === 'playing');
+            if (canSwitchItem) {
+              setLocalItem((prev) => (prev?.id === data.currentQueueItem.id ? prev : data.currentQueueItem));
+            }
           } else if (Array.isArray(data.queue) && data.queue.length > 0) {
-            const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
-            if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+            const currentStillInQueue = currentId && data.queue.some((q: any) => q.id === currentId);
+            if (!currentStillInQueue) {
+              const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
+              if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+            }
           }
         } else if (type === 'PLAY_REQUESTED') {
           setLocalIsPlaying(true);
@@ -723,18 +750,23 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           setLiveReactionsTotal(0);
         } else if (type === 'SONG_QUEUED' && data?.item) {
           const item = data.item;
-          setLocalQueueItems((prev) => {
-            if (prev.some((q) => q.id === item.id)) return prev;
-            return [...prev, item];
-          });
+          const currentId = activeItemRef.current?.id;
+          const queuedItem = { ...item, status: currentId ? 'waiting' : item.status };
+          if (item.id !== currentId) {
+            setLocalQueueItems((prev) => {
+              if (prev.some((q) => q.id === item.id)) return prev;
+              return [...prev, queuedItem];
+            });
+          }
           setMobileSongAlert({
             singer: item.singerName,
             title: item.songTitle
           });
           setTimeout(() => setMobileSongAlert(null), 5500);
 
-          if (!activeItemRef.current || (!localIsPlayingRef.current && !effectiveIsIntermissionRef.current)) {
-            setLocalItem(item);
+          // Never hijack or interrupt a song that is already loaded/playing on stage
+          if (!activeItemRef.current && !localIsPlayingRef.current && !effectiveIsIntermissionRef.current) {
+            setLocalItem(queuedItem);
             setLocalUpcomingSinger({
               singerName: item.singerName,
               songTitle: item.songTitle,
@@ -771,7 +803,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
       } else if (e.key === 'karaoke50_playback_sync' && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
-          const incomingSongId = parsed.currentQueueItem?.id || parsed.currentSongId || activeItemRef.current?.id;
+          if (parsed.source === 'mobile') return;
+          const currentId = activeItemRef.current?.id;
+          const incomingSongId = parsed.currentQueueItem?.id || parsed.currentSongId || currentId;
+          const isConflictingSong = Boolean(currentId && incomingSongId && incomingSongId !== currentId);
+          if (isConflictingSong && localIsPlayingRef.current && !parsed.isPlaying) {
+            return;
+          }
           const alreadyStarted = !!incomingSongId && countdownFinishedSongIdRef.current === incomingSongId;
           if (typeof parsed.isIntermission === 'boolean' && !(alreadyStarted && parsed.isIntermission)) {
             setLocalIntermission((prev) => (prev === parsed.isIntermission ? prev : parsed.isIntermission));
@@ -792,10 +830,21 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
             setLocalPitchShift((prev) => (prev === parsed.pitchShift ? prev : parsed.pitchShift));
           }
           if (parsed.currentQueueItem) {
-            setLocalItem((prev) => (prev?.id === parsed.currentQueueItem.id ? prev : parsed.currentQueueItem));
+            const currentStillInQueue = currentId && Array.isArray(parsed.queue) && parsed.queue.some((q: any) => q.id === currentId);
+            const canSwitchItem =
+              !currentId ||
+              parsed.currentQueueItem.id === currentId ||
+              !currentStillInQueue ||
+              (parsed.isPlaying === true && parsed.currentQueueItem.status === 'playing');
+            if (canSwitchItem) {
+              setLocalItem((prev) => (prev?.id === parsed.currentQueueItem.id ? prev : parsed.currentQueueItem));
+            }
           } else if (Array.isArray(parsed.queue) && parsed.queue.length > 0) {
-            const p = parsed.queue.find((q: any) => q.status === 'playing') || parsed.queue[0];
-            if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+            const currentStillInQueue = currentId && parsed.queue.some((q: any) => q.id === currentId);
+            if (!currentStillInQueue) {
+              const p = parsed.queue.find((q: any) => q.status === 'playing') || parsed.queue[0];
+              if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+            }
           }
         } catch {}
       }
@@ -853,10 +902,12 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setCrowdVotes({ totalVotes: 0, averageScore: 0 });
         seenVoteIdsRef.current.clear();
         latestCrowdScoreRef.current = 0;
-        setLocalIntermission(false);
-        setLocalIsPlaying(true);
-        setLocalPlaybackTime(0);
-        if (data?.songTitle && data?.singerName) {
+        if (type === 'SONG_STARTED') {
+          setLocalIntermission(false);
+          setLocalIsPlaying(true);
+          setLocalPlaybackTime(0);
+        }
+        if (type === 'SONG_STARTED' && data?.songTitle && data?.singerName) {
           setLocalItem({
             id: data.songId || 'curr',
             songId: data.songId || 'curr',
@@ -874,6 +925,14 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           });
         }
       } else if (type === 'INTERMISSION_STARTED' || type === 'INTERMISSION_TICK') {
+        if (
+          localIsPlayingRef.current &&
+          activeItemRef.current?.id &&
+          data?.currentSongId &&
+          data.currentSongId !== activeItemRef.current.id
+        ) {
+          return;
+        }
         lastExternalTickRef.current = Date.now();
         setLocalIntermission(true);
         setLocalIsPlaying(false);
@@ -892,7 +951,13 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setLocalIntermission(false);
         setLocalCountdown(0);
       } else if (type === 'PLAYBACK_STATE_SYNC' && data) {
-        const incomingSongId = data.currentQueueItem?.id || data.currentSongId || activeItemRef.current?.id;
+        if (data.source === 'mobile') return;
+        const currentId = activeItemRef.current?.id;
+        const incomingSongId = data.currentQueueItem?.id || data.currentSongId || currentId;
+        const isConflictingSong = Boolean(currentId && incomingSongId && incomingSongId !== currentId);
+        if (isConflictingSong && localIsPlayingRef.current && !data.isPlaying) {
+          return;
+        }
         const alreadyStarted = !!incomingSongId && countdownFinishedSongIdRef.current === incomingSongId;
         if (typeof data.isIntermission === 'boolean' && !(alreadyStarted && data.isIntermission)) {
           setLocalIntermission((prev) => (prev === data.isIntermission ? prev : data.isIntermission));
@@ -916,10 +981,21 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
           setLocalPitchShift((prev) => (prev === data.pitchShift ? prev : data.pitchShift));
         }
         if (data.currentQueueItem) {
-          setLocalItem((prev) => (prev?.id === data.currentQueueItem.id ? prev : data.currentQueueItem));
+          const currentStillInQueue = currentId && Array.isArray(data.queue) && data.queue.some((q: any) => q.id === currentId);
+          const canSwitchItem =
+            !currentId ||
+            data.currentQueueItem.id === currentId ||
+            !currentStillInQueue ||
+            (data.isPlaying === true && data.currentQueueItem.status === 'playing');
+          if (canSwitchItem) {
+            setLocalItem((prev) => (prev?.id === data.currentQueueItem.id ? prev : data.currentQueueItem));
+          }
         } else if (Array.isArray(data.queue) && data.queue.length > 0) {
-          const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
-          if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+          const currentStillInQueue = currentId && data.queue.some((q: any) => q.id === currentId);
+          if (!currentStillInQueue) {
+            const p = data.queue.find((q: any) => q.status === 'playing') || data.queue[0];
+            if (p) setLocalItem((prev) => (prev?.id === p.id ? prev : p));
+          }
         }
       } else if (type === 'PLAY_REQUESTED') {
         setLocalIsPlaying(true);
@@ -952,18 +1028,23 @@ export const PublicScreen: React.FC<PublicScreenProps> = ({
         setLiveReactionsTotal(0);
       } else if (type === 'SONG_QUEUED' && data?.item) {
         const item = data.item;
-        setLocalQueueItems((prev) => {
-          if (prev.some((q) => q.id === item.id)) return prev;
-          return [...prev, item];
-        });
+        const currentId = activeItemRef.current?.id;
+        const queuedItem = { ...item, status: currentId ? 'waiting' : item.status };
+        if (item.id !== currentId) {
+          setLocalQueueItems((prev) => {
+            if (prev.some((q) => q.id === item.id)) return prev;
+            return [...prev, queuedItem];
+          });
+        }
         setMobileSongAlert({
           singer: item.singerName,
           title: item.songTitle
         });
         setTimeout(() => setMobileSongAlert(null), 5500);
 
-        if (!activeItemRef.current || (!localIsPlayingRef.current && !effectiveIsIntermissionRef.current)) {
-          setLocalItem(item);
+        // Never hijack or interrupt a song that is already loaded/playing on stage
+        if (!activeItemRef.current && !localIsPlayingRef.current && !effectiveIsIntermissionRef.current) {
+          setLocalItem(queuedItem);
           setLocalUpcomingSinger({
             singerName: item.singerName,
             songTitle: item.songTitle,

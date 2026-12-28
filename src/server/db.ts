@@ -329,19 +329,28 @@ class Database {
   public addToQueue(item: QueueItem): QueueItem {
     const existingIndex = this.data.queue.findIndex((q) => q.id === item.id);
     if (existingIndex !== -1) {
-      this.data.queue[existingIndex] = { ...this.data.queue[existingIndex], ...item };
+      const existing = this.data.queue[existingIndex];
+      const preservedStatus = existing.status === 'playing' ? 'playing' : item.status;
+      this.data.queue[existingIndex] = { ...existing, ...item, status: preservedStatus };
       this.save();
       return this.data.queue[existingIndex];
     }
-    this.data.queue.push(item);
+
+    const hasActiveSong = this.data.queue.some((q) => q.status !== 'finished');
+    const safeItem: QueueItem = {
+      ...item,
+      status: hasActiveSong ? 'waiting' : (item.status || 'waiting')
+    };
+
+    this.data.queue.push(safeItem);
     // recalculate positions
     this.data.queue.forEach((q, index) => {
       q.position = index + 1;
       q.estimatedWaitMinutes = index * 4;
     });
-    this.log('QUEUE_ADD', `Adicionado à fila: ${item.songTitle} para ${item.singerName}`);
+    this.log('QUEUE_ADD', `Adicionado à fila: ${safeItem.songTitle} para ${safeItem.singerName}`);
     this.save();
-    return item;
+    return safeItem;
   }
 
   public removeFromQueue(id: string) {

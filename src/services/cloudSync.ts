@@ -367,7 +367,9 @@ class CloudSyncService {
           const raw = safeStorage.getItem('karaoke50_offline_queue');
           const current = raw ? JSON.parse(raw) : [];
           if (Array.isArray(current) && !current.some((q) => q.id === data.item.id)) {
-            safeStorage.setItem('karaoke50_offline_queue', JSON.stringify([...current, data.item]));
+            const hasActive = current.some((q) => q && q.status !== 'finished');
+            const safeItem = hasActive ? { ...data.item, status: 'waiting' } : data.item;
+            safeStorage.setItem('karaoke50_offline_queue', JSON.stringify([...current, safeItem]));
           }
         } catch {}
       }

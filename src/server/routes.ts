@@ -131,7 +131,8 @@ apiRouter.post('/realtime/publish', (req: Request, res: Response) => {
 
   // Authoritative server persistence for mobile actions
   if (type === 'SONG_QUEUED' && data?.item) {
-    db.addToQueue(data.item);
+    const savedItem = db.addToQueue(data.item);
+    data.item = savedItem;
   } else if (type === 'REACTION_ADDED' && data?.reaction) {
     db.addReaction(data.reaction);
   } else if (type === 'CROWD_VOTE_ADDED' && data) {
@@ -390,7 +391,7 @@ apiRouter.post('/queue', (req: Request, res: Response) => {
     return res.status(200).json({ item: duplicate, queue });
   }
 
-  const isFirst = queue.length === 0;
+  const hasActiveSong = queue.some((q) => q.status !== 'finished');
 
   const newItem: QueueItem = {
     id: effectiveId,
@@ -403,7 +404,7 @@ apiRouter.post('/queue', (req: Request, res: Response) => {
     pitchShift: Number(pitchShift) || 0,
     youtubeId: song.youtubeId || youtubeId,
     thumbnail: song.thumbnail || thumbnail,
-    status: isFirst ? 'playing' : 'waiting',
+    status: hasActiveSong ? 'waiting' : 'playing',
     position: queue.length + 1,
     addedAt: new Date().toISOString(),
     addedBy: addedBy || 'operator',
