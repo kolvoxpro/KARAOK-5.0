@@ -17,7 +17,8 @@ import {
   Award,
   ThumbsUp,
   Smartphone,
-  RefreshCw
+  RefreshCw,
+  X
 } from 'lucide-react';
 import { Song, QueueItem, KaraokeEvent } from '../types';
 import { api, RealtimeSystemState } from '../services/api';
@@ -29,6 +30,7 @@ interface MobileGuestViewProps {
   queue: QueueItem[];
   event: KaraokeEvent | null;
   onSongAdded: () => void;
+  onClose?: () => void;
   onBackToOperator?: () => void;
   onOpenTvScreen?: () => void;
   onBackToLanding?: () => void;
@@ -38,9 +40,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   queue,
   event,
   onSongAdded,
-  onBackToOperator,
-  onOpenTvScreen,
-  onBackToLanding
+  onClose
 }) => {
   const [activeTab, setActiveTab] = useState<'acervo' | 'fila' | 'pontuacao' | 'reacoes'>('acervo');
   const [search, setSearch] = useState('');
@@ -74,6 +74,7 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [lastReactionSent, setLastReactionSent] = useState<string | null>(null);
   const [lastVoteFeedback, setLastVoteFeedback] = useState<string | null>(null);
+  const [isClosed, setIsClosed] = useState<boolean>(false);
   const [mobileIntermission, setMobileIntermission] = useState<{ active: boolean; countdown: number; nextSinger?: string; nextSong?: string }>({ active: false, countdown: 20 });
 
   const genres = [
@@ -554,21 +555,49 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
     }
   };
 
+  const handleCloseApp = () => {
+    if (onClose) {
+      onClose();
+      return;
+    }
+    try {
+      window.close();
+    } catch {}
+    setIsClosed(true);
+  };
+
+  if (isClosed) {
+    return (
+      <div className="min-h-[100dvh] w-full max-w-md mx-auto bg-neutral-950 text-neutral-100 flex flex-col items-center justify-center p-6 text-center border-x border-neutral-800/80">
+        <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center mb-4">
+          <Mic2 className="w-6 h-6 text-rose-400" />
+        </div>
+        <h2 className="text-lg font-extrabold text-white mb-2">App fechado</h2>
+        <p className="text-sm text-neutral-400 mb-6">
+          Você já pode fechar esta aba no navegador.
+        </p>
+        <button
+          onClick={() => setIsClosed(false)}
+          className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition-colors cursor-pointer"
+        >
+          Voltar ao Karaokê
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] w-full max-w-md mx-auto bg-neutral-950 text-neutral-100 flex flex-col relative border-x border-neutral-800/80 shadow-2xl selection:bg-rose-500 selection:text-white pb-28 pt-[env(safe-area-inset-top,0px)] overflow-x-hidden">
-      {/* Mobile Top Header - Compact & Perfectly Framed */}
+      {/* Mobile Top Header - Only brand and X close button for QR code guests */}
       <header className="sticky top-0 z-30 bg-neutral-950 px-3.5 py-2.5 border-b border-neutral-800 flex items-center justify-between gap-2 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-rose-500 via-fuchsia-500 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-md shrink-0">
             <Youtube className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-extrabold font-display text-white leading-none flex items-center gap-1.5 truncate">
+            <h1 className="text-sm font-extrabold font-display text-white leading-none flex items-center gap-1.5 whitespace-nowrap">
               <span>KARAOKÊ</span>
               <span className="text-rose-400">5.0</span>
-              <span className="text-[9px] font-mono uppercase bg-neutral-800 text-cyan-300 px-1 py-0.5 rounded border border-neutral-700 font-bold">
-                PÚBLICO
-              </span>
             </h1>
             <p className="text-[10px] text-neutral-400 truncate mt-0.5 font-mono">
               Código: <strong className="text-cyan-400">{event?.sessionCode || 'KARAOKE50'}</strong>
@@ -576,39 +605,14 @@ export const MobileGuestView: React.FC<MobileGuestViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onOpenTvScreen && (
-            <button
-              onClick={onOpenTvScreen}
-              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-cyan-300 hover:text-white text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-              title="Assistir ao Telão da TV"
-            >
-              <span>📺 TV</span>
-            </button>
-          )}
-          {onBackToOperator && (
-            <button
-              onClick={onBackToOperator}
-              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-amber-300 hover:text-white text-[10px] font-bold transition-colors cursor-pointer"
-              title="Abrir Painel do Operador"
-            >
-              Painel
-            </button>
-          )}
-          {onBackToLanding && (
-            <button
-              onClick={onBackToLanding}
-              className="px-2 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white text-[10px] font-semibold transition-colors cursor-pointer"
-              title="Voltar à Página Inicial"
-            >
-              Início
-            </button>
-          )}
-          <div className="flex items-center gap-1 bg-emerald-950/90 border border-emerald-700/80 px-2 py-0.5 rounded-full text-[9px] text-emerald-300 font-bold select-none shadow-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>AO VIVO</span>
-          </div>
-        </div>
+        <button
+          onClick={handleCloseApp}
+          className="w-9 h-9 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          aria-label="Fechar app"
+          title="Fechar app"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </header>
 
       {/* Reconhecimento Individual de Quem Vai Cantar Neste Celular */}

@@ -1738,9 +1738,6 @@ export default function App() {
         songs={songs}
         queue={queue}
         event={event}
-        onBackToOperator={() => setCurrentView('operator')}
-        onOpenTvScreen={() => setCurrentView('public')}
-        onBackToLanding={() => setCurrentView('landing')}
         onSongAdded={async () => {
           const q = await api.getQueue();
           setQueue((prev) => mergeQueuePreservingActive(prev, q));
